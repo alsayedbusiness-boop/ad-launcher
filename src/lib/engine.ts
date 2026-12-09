@@ -4,7 +4,7 @@ import * as drive from "./drive";
 import { applyTemplate, applyUtm, today } from "./naming";
 import { buildCreativeSpec, buildPostCreativeSpec, parseItemKey, textVariants, variantKey } from "./creative";
 
-const ASSET_COUNT = /asset count|one (body|title|description)|multiple (bodies|titles|text)/i;
+const ASSET_COUNT = /asset count|one (body|title|description)|multiple (bodies|titles|text)|link field is required|link_url/i;
 import type { AssetState, BatchConfig } from "./types";
 
 // The launch engine works in small steps so it fits inside serverless time limits.
@@ -217,12 +217,20 @@ export async function stepBatch(batchId: string, budgetMs = 40_000): Promise<Pro
         }
         let creativeId = it.creative_id as string | undefined;
         if (!creativeId) {
+          const n = g && variant === undefined && g.files.length > 1 ? textVariants(cfg, g) : 1;
           try {
-            creativeId = await meta.createCreative(cfg.adAccountId, spec);
+            try {
+              creativeId = await meta.createCreative(cfg.adAccountId, spec);
+            } catch (e: any) {
+              // Second way of putting several texts + sizes in one ad: label the link in every rule.
+              if (!ASSET_COUNT.test(e.message) || n < 2) throw e;
+              await log(batchId, `Meta refused the first layout for ${it.ad_name} (${e.message}); trying again`, "warn");
+              creativeId = await meta.createCreative(cfg.adAccountId, buildCreativeSpec(cfg, g!, assets, it.ad_name, urlTags, undefined, "flex", true));
+            }
           } catch (e: any) {
             // Meta refused several texts together with size-specific media: one ad per text instead.
-            const n = g && variant === undefined && g.files.length > 1 ? textVariants(cfg, g) : 1;
             if (!ASSET_COUNT.test(e.message) || n < 2) throw e;
+            await log(batchId, `Meta: ${e.message}`, "warn");
             await log(batchId, `Meta does not allow ${n} texts with several sizes in one ad for ${it.ad_name}: making one ad per text`, "warn");
             for (let v = 0; v < n; v++) {
               const name = `${it.ad_name}_v${v + 1}`;

@@ -37,13 +37,16 @@ const FEED_SPEC = {
   instagram_positions: ["stream", "explore", "explore_home", "profile_feed"],
 };
 
+// Meta needs a full URL: "www.site.nl" becomes "https://www.site.nl".
+export const withScheme = (u: string) => (u && !/^[a-z][a-z0-9+.-]*:\/\//i.test(u) ? `https://${u.replace(/^\/+/, "")}` : u);
+
 export function effectiveCopy(cfg: BatchConfig, ov?: Override) {
   const clean = (a?: string[]) => (a || []).map((s) => s.trim()).filter(Boolean);
   return {
     bodies: clean(ov?.bodies?.length ? ov.bodies : cfg.copy.bodies),
     titles: clean(ov?.titles?.length ? ov.titles : cfg.copy.titles),
     descriptions: clean(cfg.copy.descriptions),
-    link: (ov?.link || cfg.copy.link || "").trim(),
+    link: withScheme((ov?.link || cfg.copy.link || "").trim()),
     cta: ov?.cta || cfg.copy.cta || "LEARN_MORE",
   };
 }
@@ -85,6 +88,7 @@ export function buildCreativeSpec(
   // "placement": Meta's placement customisation (one text per placement rule).
   // "flex": placement media rules + several text options in one ad (what Ads Manager does).
   mode: "placement" | "flex" = "flex",
+  linkLabels = false,
 ): Record<string, any> {
   const ov = cfg.overrides?.[group.key];
   const c = effectiveCopy(cfg, ov);
@@ -168,7 +172,7 @@ export function buildCreativeSpec(
     bodies: c.bodies.map((text) => ({ text })),
     ...(c.titles.length ? { titles: c.titles.map((text) => ({ text })) } : {}),
     ...(c.descriptions.length ? { descriptions: c.descriptions.map((text) => ({ text })) } : {}),
-    link_urls: [{ website_url: c.link, ...(cfg.copy.displayLink ? { display_url: cfg.copy.displayLink } : {}) }],
+    link_urls: [{ website_url: c.link, ...(cfg.copy.displayLink ? { display_url: cfg.copy.displayLink } : {}), ...(placement && linkLabels ? { adlabels: [{ name: "link" }] } : {}) }],
     call_to_action_types: [cta ? c.cta : "LEARN_MORE"],
     ad_formats: kinds.size > 1 ? ["AUTOMATIC_FORMAT"] : kinds.has("video") ? ["SINGLE_VIDEO"] : ["SINGLE_IMAGE"],
     optimization_type: placement && (mode === "placement" || !multiText) ? "PLACEMENT" : "DEGREES_OF_FREEDOM",
@@ -183,7 +187,7 @@ export function buildCreativeSpec(
     if (story >= 0) rules.push({ customization_spec: STORY_SPEC, ...lbl(story) });
     rules.push({ customization_spec: FEED_SPEC, ...lbl(feed) });
     rules.push({ customization_spec: {}, ...lbl(fallback) }); // default for all other placements
-    spec.asset_customization_rules = rules.map((r, i) => ({ ...r, priority: i + 1 }));
+    spec.asset_customization_rules = rules.map((r, i) => ({ ...r, ...(linkLabels ? { link_url_label: { name: "link" } } : {}), priority: i + 1 }));
   }
   return { ...common, object_story_spec: identity(cfg), asset_feed_spec: spec };
 }
