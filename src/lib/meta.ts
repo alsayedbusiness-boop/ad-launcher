@@ -82,15 +82,26 @@ export const act = (id: string) => (id.startsWith("act_") ? id : `act_${id}`);
 // ---------- Account discovery ----------
 export async function listAdAccounts() {
   const fields = "id,name,account_status,currency,business{id,name}";
-  const own = await graphAll("me/adaccounts", { fields }).catch(() => [] as any[]);
+  const errors: string[] = [];
+  const soft = (p: Promise<any[]>) => p.catch((e: any) => { errors.push(e?.message || String(e)); return [] as any[]; });
+  const own = await soft(graphAll("me/adaccounts", { fields }));
   const map = new Map<string, any>(own.map((a: any) => [a.id, a]));
   // Accounts shared into the user's Business Manager(s).
-  const businesses = await graphAll("me/businesses", { fields: "id,name" }).catch(() => [] as any[]);
+  const businesses = await soft(graphAll("me/businesses", { fields: "id,name" }));
   for (const b of businesses) {
     for (const edge of ["client_ad_accounts", "owned_ad_accounts"]) {
-      const accs = await graphAll(`${b.id}/${edge}`, { fields }).catch(() => [] as any[]);
+      const accs = await soft(graphAll(`${b.id}/${edge}`, { fields }));
       for (const a of accs) if (!map.has(a.id)) map.set(a.id, a);
     }
+  }
+  if (!map.size) {
+    // Explain why nothing came back instead of showing an empty list.
+    const perms = await graph("me/permissions").then((r: any) => r.data || []).catch(() => []);
+    const granted = perms.filter((p: any) => p.status === "granted").map((p: any) => p.permission);
+    const missing = ["ads_management", "ads_read", "business_management"].filter((p) => !granted.includes(p));
+    if (missing.length) throw new Error(`Meta login is missing permission(s): ${missing.join(", ")}. Reconnect with Facebook and allow them.`);
+    if (errors.length) throw new Error(`Meta: ${errors[0]}`);
+    throw new Error("Meta returned no ad accounts. Reconnect with Facebook and tick your Business and ad accounts in the dialog (choose \"Opt in to all\" or select them).");
   }
   return [...map.values()].sort((a, b) => a.name.localeCompare(b.name));
 }
