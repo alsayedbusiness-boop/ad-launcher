@@ -1,3 +1,4 @@
+import { type NewAdSet, type NewCampaign, toMinor } from "./campaign-shared";
 import { env } from "./env";
 import { getSecret } from "./settings";
 import * as mock from "./mock";
@@ -124,7 +125,7 @@ export async function listPixels(adAccountId: string) {
 
 export async function listCampaigns(adAccountId: string) {
   return graphAll(`${act(adAccountId)}/campaigns`, {
-    fields: "id,name,status,effective_status,objective,created_time",
+    fields: "id,name,status,effective_status,objective,daily_budget,lifetime_budget,created_time",
     filtering: [{ field: "effective_status", operator: "IN", value: ["ACTIVE", "PAUSED"] }],
   });
 }
@@ -154,6 +155,80 @@ export async function copyCampaign(campaignId: string, newName: string) {
   if (!id) throw new MetaError("Meta did not return the copied campaign id");
   await graph(id, { method: "POST", params: { name: newName } });
   return id as string;
+}
+
+
+// ---------- Create campaigns and ad sets ----------
+export async function createCampaign(adAccountId: string, c: NewCampaign, currency?: string) {
+  if (c.cbo && !(c.dailyBudget! > 0)) throw new MetaError("Enter a daily campaign budget");
+  const r: any = await graph(`${act(adAccountId)}/campaigns`, {
+    method: "POST",
+    params: {
+      name: c.name,
+      objective: c.objective,
+      status: "PAUSED",
+      buying_type: "AUCTION",
+      special_ad_categories: c.specialCategory ? [c.specialCategory] : [],
+      ...(c.cbo
+        ? { daily_budget: toMinor(c.dailyBudget!, currency), bid_strategy: "LOWEST_COST_WITHOUT_CAP" }
+        : { is_adset_budget_sharing_enabled: false }),
+    },
+  });
+  return r.id as string;
+}
+
+export async function createAdSet(
+  adAccountId: string,
+  campaign: { id: string; objective: string; cbo: boolean },
+  a: NewAdSet,
+  opts: { pageId?: string; currency?: string },
+) {
+  const obj = campaign.objective;
+  let optimization_goal = "LINK_CLICKS";
+  let destination_type: string | undefined = "WEBSITE";
+  let promoted_object: any;
+  if (obj === "OUTCOME_SALES" || obj === "OUTCOME_LEADS") {
+    if (!a.pixelId) throw new MetaError("Choose a pixel for a Sales or Leads campaign");
+    optimization_goal = "OFFSITE_CONVERSIONS";
+    promoted_object = { pixel_id: a.pixelId, custom_event_type: a.event || (obj === "OUTCOME_LEADS" ? "LEAD" : "PURCHASE") };
+  } else if (obj === "OUTCOME_TRAFFIC") {
+    optimization_goal = "LANDING_PAGE_VIEWS";
+  } else if (obj === "OUTCOME_ENGAGEMENT") {
+    optimization_goal = "POST_ENGAGEMENT";
+    destination_type = "ON_POST";
+    if (opts.pageId) promoted_object = { page_id: opts.pageId };
+  } else if (obj === "OUTCOME_AWARENESS") {
+    optimization_goal = "REACH";
+    destination_type = undefined;
+    if (opts.pageId) promoted_object = { page_id: opts.pageId };
+  }
+  if (!campaign.cbo && !(a.dailyBudget! > 0)) throw new MetaError("Enter a daily ad set budget");
+  if (!a.countries.length) throw new MetaError("Add at least one country");
+  const targeting: any = {
+    geo_locations: { countries: a.countries },
+    age_min: a.ageMin,
+    // Advantage+ audience requires age_max 65 (it is only a suggestion then).
+    age_max: a.advantageAudience ? 65 : a.ageMax,
+    targeting_automation: { advantage_audience: a.advantageAudience ? 1 : 0 },
+  };
+  if (a.gender === "men") targeting.genders = [1];
+  if (a.gender === "women") targeting.genders = [2];
+  const r: any = await graph(`${act(adAccountId)}/adsets`, {
+    method: "POST",
+    params: {
+      name: a.name,
+      campaign_id: campaign.id,
+      status: a.active ? "ACTIVE" : "PAUSED",
+      billing_event: "IMPRESSIONS",
+      optimization_goal,
+      destination_type,
+      promoted_object,
+      targeting,
+      start_time: a.startTime || undefined,
+      ...(campaign.cbo ? {} : { daily_budget: toMinor(a.dailyBudget!, opts.currency), bid_strategy: "LOWEST_COST_WITHOUT_CAP" }),
+    },
+  });
+  return r.id as string;
 }
 
 // ---------- Media upload ----------

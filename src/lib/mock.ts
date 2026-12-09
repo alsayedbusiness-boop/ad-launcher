@@ -118,6 +118,17 @@ export function graph(path: string, opts: { method?: string; params?: Record<str
     }
     return { success: true };
   }
+  if (p.endsWith("/campaigns")) {
+    const c = { id: "c" + id(), name: params.name, status: "PAUSED", effective_status: "PAUSED", objective: params.objective, daily_budget: params.daily_budget };
+    campaigns.push(c as any);
+    return { id: c.id };
+  }
+  if (p.endsWith("/adsets")) {
+    const camp = campaigns.find((c) => c.id === params.campaign_id) || { id: params.campaign_id, name: "?" };
+    const a = { id: "as" + id(), name: params.name, status: params.status, effective_status: params.status, campaign: camp, daily_budget: params.daily_budget };
+    adsets.push(a as any);
+    return { id: a.id };
+  }
   if (p.endsWith("/copies")) return { copied_adset_id: id(), copied_campaign_id: id() };
   if (p.endsWith("/adcreatives") || p.endsWith("/ads")) return { id: id() };
   return { success: true };

@@ -1,15 +1,19 @@
 "use client";
-import { useMemo, useState } from "react";
-import { Copy, RefreshCw, Search, Target } from "lucide-react";
-import { api, Badge, Button, Card, cx, ErrorBox, Input, Label, Modal, Select, Spinner, useApi, useToast } from "./ui";
+import { useEffect, useMemo, useState } from "react";
+import { Copy, Plus, RefreshCw, Search, Target } from "lucide-react";
+import { api, Badge, Button, Card, cx, ErrorBox, Input, Label, Modal, Segmented, Select, Spinner, Toggle, useApi, useToast } from "./ui";
+import { CONVERSION_EVENTS, OBJECTIVES, SPECIAL_CATEGORIES, type NewAdSet } from "@/lib/campaign-shared";
 
 export type AdSetRef = { id: string; name: string; campaignName?: string };
 
-export function AdSetsPanel({ account, value, onChange }: { account: string; value: AdSetRef[]; onChange: (v: AdSetRef[]) => void }) {
+export type AdSetsCtx = { currency?: string; pageId?: string; pixelId?: string; clientName?: string };
+
+export function AdSetsPanel({ account, value, onChange, ctx = {} }: { account: string; value: AdSetRef[]; onChange: (v: AdSetRef[]) => void; ctx?: AdSetsCtx }) {
   const { data, loading, error, reload } = useApi<{ data: any[] }>(account ? `/api/meta/adsets?account=${account}` : null, [account]);
   const [q, setQ] = useState("");
   const [dupAdset, setDupAdset] = useState(false);
   const [dupCampaign, setDupCampaign] = useState(false);
+  const [create, setCreate] = useState(false);
   const adsets = data?.data || [];
   const filtered = useMemo(() => adsets.filter((a) => `${a.name} ${a.campaign?.name} ${a.id}`.toLowerCase().includes(q.toLowerCase())), [adsets, q]);
   const byCampaign = useMemo(() => {
@@ -24,14 +28,15 @@ export function AdSetsPanel({ account, value, onChange }: { account: string; val
     <Card
       icon={<Target className="h-4 w-4" />}
       title={<span>Ad sets <span className="ml-1 text-slate-400">{value.length} selected</span></span>}
-      actions={<>
-        <Button size="sm" variant="ghost" onClick={reload} title="Refresh"><RefreshCw className="h-3.5 w-3.5" /></Button>
-        <Button size="sm" onClick={() => setDupAdset(true)} disabled={!account}><Copy className="h-3.5 w-3.5" /> Duplicate ad set</Button>
-        <Button size="sm" onClick={() => setDupCampaign(true)} disabled={!account}><Copy className="h-3.5 w-3.5" /> Duplicate campaign</Button>
-      </>}
+      actions={<Button size="sm" variant="ghost" onClick={reload} title="Refresh"><RefreshCw className="h-3.5 w-3.5" /></Button>}
     >
       {!account ? <p className="text-sm text-slate-500">Choose a client or ad account first.</p> : (
         <>
+          <div className="mb-3 flex flex-wrap gap-2">
+            <Button size="sm" variant="primary" onClick={() => setCreate(true)}><Plus className="h-3.5 w-3.5" /> New campaign / ad set</Button>
+            <Button size="sm" onClick={() => setDupAdset(true)}><Copy className="h-3.5 w-3.5" /> Duplicate ad set</Button>
+            <Button size="sm" onClick={() => setDupCampaign(true)}><Copy className="h-3.5 w-3.5" /> Duplicate campaign</Button>
+          </div>
           <div className="relative mb-2">
             <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
             <Input className="pl-9" placeholder="Search ad sets or campaigns" value={q} onChange={(e) => setQ(e.target.value)} />
@@ -63,6 +68,7 @@ export function AdSetsPanel({ account, value, onChange }: { account: string; val
           )}
         </>
       )}
+      <CreateAdSet open={create} onClose={() => setCreate(false)} account={account} ctx={ctx} onDone={(r) => { reload(); onChange([...value, r]); }} />
       <DuplicateAdSet open={dupAdset} onClose={() => setDupAdset(false)} adsets={adsets} onDone={(r) => { reload(); onChange([...value, r]); }} />
       <DuplicateCampaign open={dupCampaign} onClose={() => setDupCampaign(false)} account={account} adsets={adsets} onDone={(list) => { reload(); onChange([...value, ...list]); }} />
     </Card>
@@ -131,6 +137,124 @@ function DuplicateCampaign({ open, onClose, account, adsets, onDone }: { open: b
           ))}
         </div>
       )}
+      <div className="mt-3"><ErrorBox>{err}</ErrorBox></div>
+    </Modal>
+  );
+}
+
+const today = () => new Date().toISOString().slice(0, 10);
+
+function CreateAdSet({ open, onClose, account, ctx, onDone }: { open: boolean; onClose: () => void; account: string; ctx: AdSetsCtx; onDone: (a: AdSetRef) => void }) {
+  const campaigns = useApi<{ data: any[] }>(open && account ? `/api/meta/campaigns?account=${account}` : null, [open, account]);
+  const pixels = useApi<{ pixels: any[] }>(open && account ? `/api/meta/pages?account=${account}` : null, [open, account]);
+  const [mode, setMode] = useState<"new" | "existing">("new");
+  const [campId, setCampId] = useState("");
+  const [camp, setCamp] = useState({ name: "", objective: "OUTCOME_SALES" as string, cbo: false, dailyBudget: "", specialCategory: "" });
+  const [as, setAs] = useState({ name: "", dailyBudget: "", pixelId: "", event: "PURCHASE", countries: "NL", ageMin: 18, ageMax: 65, gender: "all" as NewAdSet["gender"], advantageAudience: true, startTime: "", active: false });
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  const toast = useToast();
+  const existing = campaigns.data?.data.find((c) => c.id === campId);
+  const objective = mode === "new" ? camp.objective : existing?.objective || "";
+  const cbo = mode === "new" ? camp.cbo : !!(existing?.daily_budget || existing?.lifetime_budget);
+  const needsPixel = OBJECTIVES.find((o) => o.value === objective)?.needsPixel;
+  const pixelList = pixels.data?.pixels || [];
+  const pixelId = as.pixelId || ctx.pixelId || (pixelList.length === 1 ? pixelList[0].id : "");
+  const cur = ctx.currency || "EUR";
+
+  // Sensible default names the first time the window opens.
+  const prefix = ctx.clientName ? `${ctx.clientName}_` : "";
+  useEffect(() => {
+    if (!open) return;
+    setCamp((c) => (c.name ? c : { ...c, name: `${prefix}Sales_${today()}` }));
+    setAs((a) => (a.name ? a : { ...a, name: `Broad_${a.countries}_${today()}` }));
+  }, [open, prefix]);
+
+  const submit = async () => {
+    setBusy(true); setErr("");
+    try {
+      const adset = {
+        ...as,
+        pixelId: needsPixel ? pixelId : undefined,
+        event: as.event,
+        countries: as.countries.split(/[\s,]+/).map((c) => c.trim().toUpperCase()).filter(Boolean),
+        dailyBudget: cbo ? undefined : Number(as.dailyBudget.replace(",", ".")),
+        startTime: as.startTime ? new Date(as.startTime).toISOString() : undefined,
+      };
+      const body: any = { account, currency: cur, pageId: ctx.pageId, adset };
+      if (mode === "new") body.campaign = { ...camp, dailyBudget: camp.cbo ? Number(camp.dailyBudget.replace(",", ".")) : undefined };
+      else {
+        if (!existing) throw new Error("Choose a campaign");
+        body.existing = { id: existing.id, name: existing.name, objective: existing.objective, cbo };
+      }
+      const r = await api("/api/meta/create", { method: "POST", body });
+      toast(mode === "new" ? "Campaign and ad set created (paused) and selected" : "Ad set created and selected");
+      onDone(r.adset);
+      // Fresh form next time (keeps targeting, clears names and budgets).
+      setCamp((c) => ({ ...c, name: "", dailyBudget: "" }));
+      setAs((a) => ({ ...a, name: "", dailyBudget: "" }));
+      setCampId("");
+      onClose();
+    } catch (e: any) { setErr(e.message); } finally { setBusy(false); }
+  };
+
+  return (
+    <Modal open={open} onClose={onClose} wide title="Create campaign or ad set" footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" loading={busy} disabled={!as.name || (mode === "new" ? !camp.name : !campId)} onClick={submit}>{mode === "new" ? "Create campaign + ad set" : "Create ad set"}</Button></>}>
+      <div className="mb-5"><Segmented value={mode} onChange={setMode} options={[{ value: "new", label: "New campaign" }, { value: "existing", label: "New ad set in existing campaign" }]} /></div>
+
+      {mode === "new" ? (
+        <section className="mb-5 space-y-3">
+          <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">Campaign</p>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div><Label>Campaign name</Label><Input value={camp.name} onChange={(e) => setCamp({ ...camp, name: e.target.value })} /></div>
+            <div><Label>Objective</Label>
+              <Select value={camp.objective} onChange={(e) => setCamp({ ...camp, objective: e.target.value })}>{OBJECTIVES.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}</Select></div>
+            <div><Label>Budget</Label>
+              <Segmented value={camp.cbo ? "cbo" : "abo"} onChange={(v) => setCamp({ ...camp, cbo: v === "cbo" })} options={[{ value: "abo", label: "Per ad set (ABO)" }, { value: "cbo", label: "Campaign budget (CBO)" }]} /></div>
+            {camp.cbo && <div><Label>Daily campaign budget ({cur})</Label><Input inputMode="decimal" placeholder="50" value={camp.dailyBudget} onChange={(e) => setCamp({ ...camp, dailyBudget: e.target.value })} /></div>}
+            <div><Label>Special ad category</Label>
+              <Select value={camp.specialCategory} onChange={(e) => setCamp({ ...camp, specialCategory: e.target.value })}>{SPECIAL_CATEGORIES.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}</Select></div>
+          </div>
+        </section>
+      ) : (
+        <section className="mb-5">
+          <Label>Campaign</Label>
+          <Select value={campId} onChange={(e) => setCampId(e.target.value)}>
+            <option value="">Choose…</option>
+            {(campaigns.data?.data || []).map((c) => <option key={c.id} value={c.id}>{c.name}{c.daily_budget || c.lifetime_budget ? " · CBO" : ""}</option>)}
+          </Select>
+          {existing && <p className="mt-1 text-xs text-slate-500">{OBJECTIVES.find((o) => o.value === existing.objective)?.label || existing.objective} · {cbo ? "budget is set on the campaign" : "budget is set per ad set"}</p>}
+        </section>
+      )}
+
+      <section className="space-y-3 border-t border-slate-100 pt-4">
+        <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">Ad set</p>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div><Label>Ad set name</Label><Input value={as.name} onChange={(e) => setAs({ ...as, name: e.target.value })} /></div>
+          {!cbo && <div><Label>Daily budget ({cur})</Label><Input inputMode="decimal" placeholder="20" value={as.dailyBudget} onChange={(e) => setAs({ ...as, dailyBudget: e.target.value })} /></div>}
+          {needsPixel && <>
+            <div><Label>Pixel</Label>
+              <Select value={pixelId} onChange={(e) => setAs({ ...as, pixelId: e.target.value })}>
+                <option value="">Choose…</option>
+                {pixelList.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+              </Select></div>
+            <div><Label>Conversion event</Label>
+              <Select value={as.event} onChange={(e) => setAs({ ...as, event: e.target.value })}>{CONVERSION_EVENTS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}</Select></div>
+          </>}
+          <div><Label hint="country codes, e.g. NL, BE, DE">Countries</Label><Input value={as.countries} onChange={(e) => setAs({ ...as, countries: e.target.value })} /></div>
+          <div><Label>Gender</Label><Segmented value={as.gender} onChange={(v) => setAs({ ...as, gender: v })} options={[{ value: "all", label: "All" }, { value: "women", label: "Women" }, { value: "men", label: "Men" }]} /></div>
+          <div><Label>Age</Label>
+            <div className="flex items-center gap-2">
+              <Input type="number" min={18} max={65} value={as.ageMin} onChange={(e) => setAs({ ...as, ageMin: Number(e.target.value) })} />
+              <span className="text-slate-400">–</span>
+              <Input type="number" min={18} max={65} disabled={as.advantageAudience} value={as.advantageAudience ? 65 : as.ageMax} onChange={(e) => setAs({ ...as, ageMax: Number(e.target.value) })} />
+            </div></div>
+          <div><Label hint="empty = start now">Start</Label><Input type="datetime-local" value={as.startTime} onChange={(e) => setAs({ ...as, startTime: e.target.value })} /></div>
+        </div>
+        <Toggle checked={as.advantageAudience} onChange={(v) => setAs({ ...as, advantageAudience: v })} label="Advantage+ audience (Meta may go beyond your age and gender settings)" />
+        <Toggle checked={as.active} onChange={(v) => setAs({ ...as, active: v })} label="Ad set active (otherwise paused; the campaign is always created paused)" />
+        <p className="text-xs text-slate-500">Placements: Advantage+ (automatic). You can fine-tune targeting in Ads Manager afterwards.</p>
+      </section>
       <div className="mt-3"><ErrorBox>{err}</ErrorBox></div>
     </Modal>
   );

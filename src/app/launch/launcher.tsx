@@ -181,7 +181,7 @@ export function Launcher() {
       <div className="grid gap-6 xl:grid-cols-[minmax(380px,460px)_1fr]">
         {/* LEFT */}
         <div className="space-y-6">
-          <AdSetsPanel account={cfg.adAccountId} value={cfg.adsets} onChange={(adsets) => set({ adsets })} />
+          <AdSetsPanel account={cfg.adAccountId} value={cfg.adsets} onChange={(adsets) => set({ adsets })} ctx={{ currency: client?.currency, pageId: cfg.pageId, pixelId: client?.pixel_id, clientName: client?.name || cfg.clientName }} />
           <CopyCard cfg={cfg} setCopy={setCopy} copySets={copySets.data?.data || []} clientId={clientId} reloadSets={copySets.reload} />
           <SettingsCard cfg={cfg} set={set} firstName={cfg.groups[0] ? nameFor(cfg.groups[0], 0) : ""} />
         </div>
