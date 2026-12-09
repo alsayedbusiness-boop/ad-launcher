@@ -25,17 +25,38 @@ export const CTAS = [
   "BOOK_TRAVEL", "CONTACT_US", "APPLY_NOW", "GET_QUOTE", "WATCH_MORE", "SEE_MENU", "NO_BUTTON",
 ];
 
-const STORY_SPEC = {
-  publisher_platforms: ["facebook", "instagram", "messenger"],
+// Placement groups for size-specific media. Every placement is in exactly ONE group:
+// Meta refuses an ad when two rules cover the same placement ("Invalid Target Rule Count").
+// Same split as Ads Manager: feeds (1:1 / 4:5), stories & reels (9:16), right column & search (1:1).
+type Positions = Record<string, string[]>;
+const STORY_POS: Positions = {
   facebook_positions: ["story", "facebook_reels"],
-  instagram_positions: ["story", "reels"],
+  instagram_positions: ["story", "reels", "profile_reels"],
   messenger_positions: ["story"],
+  audience_network_positions: ["classic", "rewarded_video"],
 };
-const FEED_SPEC = {
-  publisher_platforms: ["facebook", "instagram"],
-  facebook_positions: ["feed", "video_feeds", "marketplace", "search"],
+const FEED_POS: Positions = {
+  facebook_positions: ["feed", "profile_feed", "marketplace", "video_feeds", "instream_video", "facebook_reels_overlay", "notification"],
   instagram_positions: ["stream", "explore", "explore_home", "profile_feed"],
+  messenger_positions: ["messenger_home"],
+  threads_positions: ["threads_stream"],
 };
+const SMALL_POS: Positions = {
+  facebook_positions: ["right_hand_column", "search"],
+  instagram_positions: ["ig_search"],
+};
+const PLATFORM: Record<string, string> = {
+  facebook_positions: "facebook", instagram_positions: "instagram", messenger_positions: "messenger",
+  audience_network_positions: "audience_network", threads_positions: "threads",
+};
+function merge(...groups: Positions[]): Positions {
+  const out: Positions = {};
+  for (const g of groups) for (const [k, v] of Object.entries(g)) out[k] = [...(out[k] || []), ...v];
+  return out;
+}
+function toSpec(pos: Positions) {
+  return { publisher_platforms: Object.keys(pos).map((k) => PLATFORM[k]), ...pos };
+}
 
 // Meta needs a full URL: "www.site.nl" becomes "https://www.site.nl".
 export const withScheme = (u: string) => (u && !/^[a-z][a-z0-9+.-]*:\/\//i.test(u) ? `https://${u.replace(/^\/+/, "")}` : u);
@@ -180,13 +201,17 @@ export function buildCreativeSpec(
   if (placement) {
     const idx = (r: string) => media.findIndex((m) => m.ratio === r);
     const story = idx("9x16");
-    const feed = [idx("4x5"), idx("1x1"), idx("16x9")].find((i) => i >= 0) ?? 0;
-    const fallback = [idx("1x1"), idx("4x5"), idx("16x9"), idx("9x16")].find((i) => i >= 0) ?? 0;
+    const sq = idx("1x1");
+    const feed = [idx("4x5"), sq, idx("16x9"), story].find((i) => i >= 0) ?? 0;
     const lbl = (i: number) => (media[i].kind === "image" ? { image_label: { name: label(i) } } : { video_label: { name: label(i) } });
-    const rules: any[] = [];
-    if (story >= 0) rules.push({ customization_spec: STORY_SPEC, ...lbl(story) });
-    rules.push({ customization_spec: FEED_SPEC, ...lbl(feed) });
-    rules.push({ customization_spec: {}, ...lbl(fallback) }); // default for all other placements
+    // Right column & search get the square version when the feed uses another size.
+    const small = sq >= 0 && sq !== feed ? sq : -1;
+    const groups: [Positions, number][] = [];
+    if (story >= 0 && story !== feed) groups.push([STORY_POS, story]);
+    if (small >= 0) groups.push([SMALL_POS, small]);
+    const feedPos = merge(FEED_POS, ...(story >= 0 && story !== feed ? [] : [STORY_POS]), ...(small >= 0 ? [] : [SMALL_POS]));
+    groups.splice(groups.length && story >= 0 && story !== feed ? 1 : 0, 0, [feedPos, feed]);
+    const rules: any[] = groups.map(([pos, i]) => ({ customization_spec: toSpec(pos), ...lbl(i) }));
     spec.asset_customization_rules = rules.map((r, i) => ({ ...r, ...(linkLabels ? { link_url_label: { name: "link" } } : {}), priority: i + 1 }));
   }
   return { ...common, object_story_spec: identity(cfg), asset_feed_spec: spec };

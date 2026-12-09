@@ -244,6 +244,10 @@ export async function stepBatch(batchId: string, budgetMs = 40_000): Promise<Pro
             continue;
           }
           await db.update("batch_items", { id: it.id }, { creative_id: creativeId });
+          // Report what Meta actually stored, so a dropped text or size shows up in the log.
+          const f: any = await meta.graph(creativeId, { params: { fields: "asset_feed_spec" } }).catch(() => null);
+          const af = f?.asset_feed_spec;
+          if (af) await log(batchId, `${it.ad_name}: Meta stored ${(af.images?.length || 0) + (af.videos?.length || 0)} media, ${af.bodies?.length || 0} texts, ${af.titles?.length || 0} headlines, ${af.asset_customization_rules?.length || 0} placement rules`);
         }
         const adId = await launchAd(cfg, { name: it.ad_name, adset_id: it.adset_id, creative: { creative_id: creativeId } });
         await db.update("batch_items", { id: it.id }, { status: "done", ad_id: adId, error: null, updated_at: new Date().toISOString() });
