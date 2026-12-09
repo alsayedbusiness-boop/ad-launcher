@@ -13,7 +13,13 @@ export const GET = route(async () => {
   const u = new URL(`https://www.facebook.com/${env.metaApiVersion}/dialog/oauth`);
   u.searchParams.set("client_id", env.metaAppId);
   u.searchParams.set("redirect_uri", `${env.appUrl}/api/meta/callback`);
-  u.searchParams.set("scope", SCOPES.join(","));
+  // Facebook Login for Business uses a configuration (which holds the permissions);
+  // classic Facebook Login uses the scope list.
+  if (env.metaLoginConfigId) {
+    u.searchParams.set("config_id", env.metaLoginConfigId);
+    u.searchParams.set("override_default_response_type", "true");
+    u.searchParams.set("response_type", "code");
+  } else u.searchParams.set("scope", SCOPES.join(","));
   u.searchParams.set("state", state);
   return NextResponse.redirect(u);
 });

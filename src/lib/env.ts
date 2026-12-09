@@ -7,6 +7,8 @@ export const env = {
   supabaseKey: process.env.SUPABASE_SERVICE_ROLE_KEY || "",
   metaAppId: process.env.META_APP_ID || "",
   metaAppSecret: process.env.META_APP_SECRET || "",
+  // Facebook Login for Business: the Configuration ID (Facebook Login for Business → Configurations).
+  metaLoginConfigId: process.env.META_LOGIN_CONFIG_ID || "",
   metaApiVersion: process.env.META_API_VERSION || "v24.0",
   googleClientId: process.env.GOOGLE_CLIENT_ID || "",
   googleClientSecret: process.env.GOOGLE_CLIENT_SECRET || "",
