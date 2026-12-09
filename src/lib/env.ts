@@ -10,7 +10,12 @@ export const env = {
   metaApiVersion: process.env.META_API_VERSION || "v24.0",
   googleClientId: process.env.GOOGLE_CLIENT_ID || "",
   googleClientSecret: process.env.GOOGLE_CLIENT_SECRET || "",
-  appUrl: (process.env.APP_URL || "http://localhost:3000").replace(/\/$/, ""),
+  // APP_URL wins; on Vercel we fall back to the production domain Vercel sets automatically.
+  appUrl: (
+    process.env.APP_URL ||
+    (process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : "") ||
+    "http://localhost:3000"
+  ).trim().replace(/\/$/, ""),
   cronSecret: process.env.CRON_SECRET || "",
   // DEMO mode: no Supabase / Meta / Google needed. Data is kept in a local file and
   // Meta + Drive calls are simulated. Used for local testing only.
