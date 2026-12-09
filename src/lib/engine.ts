@@ -174,7 +174,7 @@ export async function stepBatch(batchId: string, budgetMs = 40_000): Promise<Pro
   try {
     const batch = await db.get("batches", { id: batchId });
     if (!batch || batch.status !== "launching") return await progressOf(batchId);
-    const cfg = batch.config as BatchConfig;
+    let cfg = batch.config as BatchConfig;
     const assets: Record<string, AssetState> = batch.assets || {};
     const save = () => db.update("batches", { id: batchId }, { assets, updated_at: new Date().toISOString() });
 
@@ -188,6 +188,18 @@ export async function stepBatch(batchId: string, budgetMs = 40_000): Promise<Pro
 
     // Phase 2: creatives + ads whose media is ready.
     const items = await db.list("batch_items", { eq: { batch_id: batchId }, order: { col: "idx" } });
+
+    // No Instagram account chosen: use the Page's "page-backed" Instagram account, like Ads Manager does.
+    if (!cfg.igUserId && cfg.pageId && items.some((i) => i.status === "pending" && !i.group_key.startsWith("post:"))) {
+      try {
+        const ig = await meta.pageBackedInstagram(cfg.pageId);
+        cfg = { ...cfg, igUserId: ig };
+        await db.update("batches", { id: batchId }, { config: cfg });
+        await log(batchId, "No Instagram account chosen: using the Facebook Page's page-backed Instagram account");
+      } catch (e: any) {
+        await log(batchId, `Could not set up a page-backed Instagram account: ${e.message}`, "warn");
+      }
+    }
     const groups = new Map(cfg.groups.map((g) => [g.key, g]));
     for (const it of items) {
       if (Date.now() > deadline) break;
@@ -215,7 +227,10 @@ export async function stepBatch(batchId: string, budgetMs = 40_000): Promise<Pro
         await db.update("batch_items", { id: it.id }, { status: "done", ad_id: adId, error: null, updated_at: new Date().toISOString() });
         await log(batchId, `Ad created: ${it.ad_name} → ${it.adset_name}`);
       } catch (e: any) {
-        await db.update("batch_items", { id: it.id }, { status: "error", error: e.message, updated_at: new Date().toISOString() });
+        const msg = /Instagram Account Is Missing/i.test(e.message)
+          ? `${e.message} Fix: choose an Instagram account for this client (Clients → Edit), then Retry.`
+          : e.message;
+        await db.update("batch_items", { id: it.id }, { status: "error", error: msg, updated_at: new Date().toISOString() });
         await log(batchId, `Ad failed: ${it.ad_name} – ${e.message}`, "error");
       }
     }

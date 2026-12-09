@@ -156,6 +156,21 @@ export async function listInstagramAccounts(adAccountId: string, pageId?: string
   return { accounts: [...out.values()], notes };
 }
 
+// A "page-backed" Instagram account lets a Facebook Page run ads on Instagram without its own
+// Instagram profile (what Ads Manager does when you pick "Use Facebook Page"). Get it, or create it.
+export async function pageBackedInstagram(pageId: string) {
+  const existing = await graphAll(`${pageId}/page_backed_instagram_accounts`, { fields: "id" }).catch(() => [] as any[]);
+  if (existing[0]?.id) return existing[0].id as string;
+  const pt: any = await graph(pageId, { params: { fields: "access_token" } });
+  if (!pt.access_token) throw new MetaError("No access to this Page's token, so a Page-backed Instagram account could not be made");
+  const opts = { token: pt.access_token };
+  const again = await graphAll(`${pageId}/page_backed_instagram_accounts`, { fields: "id" }).catch(() => [] as any[]);
+  if (again[0]?.id) return again[0].id as string;
+  const r: any = await graph(`${pageId}/page_backed_instagram_accounts`, { method: "POST", ...opts });
+  if (!r.id) throw new MetaError("Meta did not return a Page-backed Instagram account");
+  return r.id as string;
+}
+
 export async function listPixels(adAccountId: string) {
   return graphAll(`${act(adAccountId)}/adspixels`, { fields: "id,name" }).catch(() => []);
 }

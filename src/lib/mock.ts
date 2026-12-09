@@ -83,8 +83,9 @@ export function graph(path: string, opts: { method?: string; params?: Record<str
     if (p === "me/adaccounts") return ok(accounts);
     if (p === "me/businesses") return ok([]);
     if (p.endsWith("/promote_pages") || p === "me/accounts") return ok(pages);
+    if (p.endsWith("/page_backed_instagram_accounts")) return ok([]);
     if (p.endsWith("/instagram_accounts")) return ok([{ id: "ig1", username: "acme.skin" }, { id: "ig9", username: "acme.outlet" }]);
-    if (/^p\d$/.test(p)) { const pg = pages.find((x) => x.id === p); return { id: p, instagram_business_account: pg?.instagram_business_account }; }
+    if (/^p\d$/.test(p)) { const pg = pages.find((x) => x.id === p); return { id: p, access_token: "pagetoken", instagram_business_account: pg?.instagram_business_account }; }
     if (p.endsWith("/adspixels")) return ok([{ id: "px1", name: "Main Pixel" }]);
     if (p.endsWith("/campaigns")) return ok(campaigns);
     if (p.endsWith("/adsets")) return ok(adsets);
@@ -120,6 +121,7 @@ export function graph(path: string, opts: { method?: string; params?: Record<str
     }
     return { success: true };
   }
+  if (p.endsWith("/page_backed_instagram_accounts")) return { id: "pbia_" + id() };
   if (p.endsWith("/campaigns")) {
     const c = { id: "c" + id(), name: params.name, status: "PAUSED", effective_status: "PAUSED", objective: params.objective, daily_budget: params.daily_budget };
     campaigns.push(c as any);
