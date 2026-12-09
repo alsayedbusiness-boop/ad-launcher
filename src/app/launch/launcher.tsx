@@ -59,7 +59,7 @@ export function Launcher() {
   const clients = useApi<{ data: any[] }>("/api/clients");
   const client = clients.data?.data.find((c) => c.id === clientId);
   const pages = useApi<{ data: any[] }>(cfg.adAccountId ? `/api/meta/pages?account=${cfg.adAccountId}` : null, [cfg.adAccountId]);
-  const igs = useApi<{ data: { id: string; username: string }[] }>(cfg.adAccountId && cfg.pageId ? `/api/meta/instagram?account=${cfg.adAccountId}&page=${cfg.pageId}` : null, [cfg.adAccountId, cfg.pageId]);
+  const igs = useApi<{ data: { id: string; username: string }[] }>(cfg.adAccountId && cfg.pageId ? `/api/meta/instagram?account=${cfg.adAccountId}&page=${cfg.pageId}${cfg.igUserId ? `&id=${cfg.igUserId}` : ""}` : null, [cfg.adAccountId, cfg.pageId]);
   const copySets = useApi<{ data: any[] }>(`/api/copysets${clientId ? `?client=${clientId}` : ""}`, [clientId]);
 
   const set = (patch: Partial<BatchConfig>) => setCfg((c) => ({ ...c, ...patch }));
@@ -116,7 +116,7 @@ export function Launcher() {
   const setOverride = (key: string, o: Override) => set({ overrides: { ...cfg.overrides, [key]: { ...cfg.overrides[key], ...o } } });
 
   const adsetsCount = Math.max(1, cfg.adsets.length);
-  const adsTotal = cfg.adsets.length * (cfg.groups.reduce((n, g) => n + textVariants(cfg, g), 0) + cfg.posts.length);
+  const adsTotal = cfg.adsets.length * (cfg.groups.length + cfg.posts.length);
   const nameFor = (g: CreativeGroup, i: number) => {
     const kinds = new Set(g.files.map((f) => (f.mimeType.startsWith("video") ? "video" : "image")));
     return cfg.overrides[g.key]?.adName || applyTemplate(cfg.naming, {
@@ -240,7 +240,7 @@ export function Launcher() {
                       <p className="break-all font-mono text-[11px] leading-snug text-slate-700">{nameFor(g, i)}</p>
                       {g.thumbnailFileId && <p className="text-[10px] text-emerald-600">Custom thumbnail set</p>}
                       <PlacementChips ratios={g.files.map((f) => f.ratio)} />
-                      {textVariants(cfg, g) > 1 && <p className="pt-1 text-[10px] text-slate-500">{textVariants(cfg, g)} ads, one per text (Meta allows one text per placement)</p>}
+                      {g.files.length > 1 && <p className="pt-1 text-[10px] text-slate-500">1 ad · {g.files.length} sizes{textVariants(cfg, g) > 1 ? ` · ${textVariants(cfg, g)} texts` : ""}</p>}
                     </div>
                   </div>
                 ))}
@@ -264,7 +264,7 @@ export function Launcher() {
         <div className="mx-auto flex max-w-[1520px] flex-wrap items-center gap-2 rounded-2xl bg-white/80 px-4 py-3 shadow-lift ring-1 ring-slate-200/80 backdrop-blur-xl">
           <p className="mr-auto flex items-center gap-2 pl-1 text-sm text-slate-500">
             <span className={cx("h-2 w-2 rounded-full", problems.length ? "bg-amber-400" : "bg-emerald-500 shadow-[0_0_10px] shadow-emerald-400")} />
-            {problems.length ? <span className="text-amber-700">To launch: {problems.join(" · ")}</span> : <>Ready: <b className="text-slate-800">{adsTotal} ads</b> as <b className="text-slate-800">{cfg.goLiveAt ? `Paused → live ${new Date(cfg.goLiveAt).toLocaleString()}` : cfg.status === "ACTIVE" ? "Active" : "Paused"}</b>{ratioGaps > 0 && <span className="ml-2 text-amber-700">· {ratioGaps} creative{ratioGaps > 1 ? "s" : ""} missing a ratio</span>}</>}
+            {problems.length ? <span className="text-amber-700">To launch: {problems.join(" · ")}</span> : <>Ready: <b className="text-slate-800">{adsTotal} ads</b> as <b className="text-slate-800">{cfg.goLiveAt ? `On, scheduled ${new Date(cfg.goLiveAt).toLocaleString()}` : cfg.status === "ACTIVE" ? "Active" : "Paused"}</b>{ratioGaps > 0 && <span className="ml-2 text-amber-700">· {ratioGaps} creative{ratioGaps > 1 ? "s" : ""} missing a ratio</span>}</>}
           </p>
           <Button onClick={() => setPreview(true)} disabled={!cfg.groups.length}><Eye className="h-4 w-4" /> Preview</Button>
           <Button onClick={() => save()} loading={saving} disabled={locked}><Save className="h-4 w-4" /> Save draft</Button>
@@ -287,7 +287,7 @@ export function Launcher() {
       <Modal open={confirm} onClose={() => setConfirm(false)} title="Launch this batch?" footer={<><Button onClick={() => setConfirm(false)}>Cancel</Button><Button variant="primary" onClick={async () => { setConfirm(false); await save(true); setLaunching(true); }}><Rocket className="h-4 w-4" /> Launch now</Button></>}>
         <ul className="space-y-1.5 text-sm">
           <li><b>{adsTotal}</b> ads will be created in <b>{cfg.adsets.length}</b> ad set(s): {cfg.adsets.map((a) => a.name).join(", ")}</li>
-          <li>Status: <b>{cfg.goLiveAt ? `Paused, then activated at ${new Date(cfg.goLiveAt).toLocaleString()}` : cfg.status === "ACTIVE" ? "Active (will start spending)" : "Paused (review in Ads Manager first)"}</b></li>
+          <li>Status: <b>{cfg.goLiveAt ? `On (Active), scheduled to start ${new Date(cfg.goLiveAt).toLocaleString()}` : cfg.status === "ACTIVE" ? "Active (will start spending)" : "Paused (review in Ads Manager first)"}</b></li>
           <li>Advantage+ creative enhancements: <b>{!cfg.sendEnhancements ? "Meta defaults" : Object.values(cfg.enhancements).some(Boolean) ? "Some on" : "All off"}</b></li>
           <li>Text variations: {cfg.copy.bodies.filter(Boolean).length} primary text(s), {cfg.copy.titles.filter(Boolean).length} headline(s)</li>
         </ul>
@@ -378,7 +378,7 @@ function SettingsCard({ cfg, set, firstName }: { cfg: BatchConfig; set: (p: Part
             <Segmented value={cfg.goLiveAt ? ("" as any) : cfg.status} onChange={(s) => set({ status: s, goLiveAt: null })} options={[{ value: "PAUSED", label: "Paused" }, { value: "ACTIVE", label: "Active" }]} />
           </div>
           <div>
-            <Label>Or go live at</Label>
+            <Label hint="ads are On, start then">Schedule start</Label>
             <Input type="datetime-local" className="w-[210px]" value={cfg.goLiveAt ? toLocal(cfg.goLiveAt) : ""} onChange={(e) => set({ goLiveAt: e.target.value ? new Date(e.target.value).toISOString() : null })} />
           </div>
         </div>

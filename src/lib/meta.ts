@@ -121,7 +121,7 @@ export async function listPages(adAccountId: string) {
 
 // Instagram accounts usable in ads: linked to the Page, available to the ad account,
 // or owned by / shared with the user's Business Manager(s). Also returns why sources failed.
-export async function listInstagramAccounts(adAccountId: string, pageId?: string) {
+export async function listInstagramAccounts(adAccountId: string, pageId?: string, knownId?: string) {
   const notes: string[] = [];
   const soft = async <T,>(label: string, p: Promise<T>, empty: T): Promise<T> => {
     try { return await p; } catch (e: any) { notes.push(`${label}: ${e?.message || e}`); return empty; }
@@ -152,6 +152,11 @@ export async function listInstagramAccounts(adAccountId: string, pageId?: string
   for (const b of businesses) {
     add(await soft("Business", graphAll(`${b.id}/instagram_accounts`, { fields: "id,username" }), [] as any[]), "Business Manager");
     add(await soft("Business (owned)", graphAll(`${b.id}/owned_instagram_accounts`, { fields: "id,username" }), [] as any[]), "Business Manager");
+  }
+  // An account ID the client already has (e.g. pasted): look up its @username.
+  if (knownId && !out.has(knownId)) {
+    const one: any = await soft("Instagram ID", graph(knownId, { params: { fields: "id,username" } }), {});
+    out.set(knownId, { id: knownId, username: one.username || knownId, source: one.username ? "Saved" : "Saved (name not readable)" });
   }
   return { accounts: [...out.values()], notes };
 }
@@ -362,6 +367,27 @@ export async function createCreative(adAccountId: string, spec: Record<string, a
 export async function createAd(adAccountId: string, params: Record<string, any>) {
   const r: any = await graph(`${act(adAccountId)}/ads`, { method: "POST", params });
   return r.id as string;
+}
+
+// Create an ad that is switched ON but only starts at `startAt` (Ads Manager's ad scheduling).
+// Safety: if Meta did not store the schedule, and the ad set itself does not start later anyway,
+// the ad is paused so nothing spends early (the app's scheduler switches it on at `startAt`).
+export async function createScheduledAd(adAccountId: string, params: Record<string, any>, startAt: string) {
+  const start = new Date(startAt).getTime();
+  let adId: string | undefined;
+  try {
+    adId = await createAd(adAccountId, { ...params, status: "ACTIVE", ad_schedule_start_time: Math.floor(start / 1000) });
+    const r: any = await graph(adId, { params: { fields: "ad_schedule_start_time" } }).catch(() => ({}));
+    const got = r.ad_schedule_start_time ? new Date(isNaN(+r.ad_schedule_start_time) ? r.ad_schedule_start_time : +r.ad_schedule_start_time * 1000).getTime() : 0;
+    if (got && Math.abs(got - start) < 120_000) return adId;
+  } catch (e: any) {
+    if (!/ad_schedule|schedule/i.test(String(e?.message))) throw e;
+  }
+  const set: any = await graph(params.adset_id, { params: { fields: "start_time" } }).catch(() => ({}));
+  const adsetLater = set.start_time && new Date(set.start_time).getTime() >= start - 60_000;
+  if (!adId) adId = await createAd(adAccountId, { ...params, status: adsetLater ? "ACTIVE" : "PAUSED" });
+  else if (!adsetLater) await setStatus(adId, "PAUSED");
+  return adId;
 }
 
 export async function setStatus(objectId: string, status: "ACTIVE" | "PAUSED") {

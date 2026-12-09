@@ -3,6 +3,8 @@ import * as meta from "./meta";
 import * as drive from "./drive";
 import { applyTemplate, applyUtm, today } from "./naming";
 import { buildCreativeSpec, buildPostCreativeSpec, parseItemKey, textVariants, variantKey } from "./creative";
+
+const ASSET_COUNT = /asset count|one (body|title|description)|multiple (bodies|titles|text)/i;
 import type { AssetState, BatchConfig } from "./types";
 
 // The launch engine works in small steps so it fits inside serverless time limits.
@@ -23,16 +25,9 @@ export function itemNames(cfg: BatchConfig, batchName: string) {
         type: kinds.size > 1 ? "mixed" : [...kinds][0], ratio: g.files.map((f) => f.ratio).join("+"), n: n, batch: batchName,
       };
       const custom = cfg.overrides?.[g.key]?.adName;
-      const variants = textVariants(cfg, g);
-      for (let v = 0; v < variants; v++) {
-        const base = custom || applyTemplate(cfg.naming, { ...vars, n });
-        items.push({
-          group_key: variants > 1 ? variantKey(g.key, v) : g.key,
-          adset_id: as.id, adset_name: as.name,
-          ad_name: variants > 1 ? `${base}_v${v + 1}` : base,
-        });
-        n++;
-      }
+      // One ad per creative: every size and every text goes into the same ad.
+      items.push({ group_key: g.key, adset_id: as.id, adset_name: as.name, ad_name: custom || applyTemplate(cfg.naming, vars) });
+      n++;
     }
     for (const p of cfg.posts || []) {
       const vars = { filename: p.label, date: today(), client: cfg.clientName, adset: as.name, campaign: as.campaignName, type: "post", ratio: "", n, batch: batchName };
@@ -208,7 +203,6 @@ export async function stepBatch(batchId: string, budgetMs = 40_000): Promise<Pro
       const g = groups.get(groupKey);
       const vars = { filename: g?.baseName || it.ad_name, adset: it.adset_name, client: cfg.clientName, date: today(), ad_name: it.ad_name };
       const urlTags = applyUtm(cfg.copy.utm, vars);
-      const status = cfg.goLiveAt ? "PAUSED" : cfg.status;
       try {
         let spec: Record<string, any>;
         if (it.group_key.startsWith("post:")) {
@@ -221,9 +215,29 @@ export async function stepBatch(batchId: string, budgetMs = 40_000): Promise<Pro
           if (files.some((f) => assets[f]?.status !== "ready")) { waiting = true; continue; }
           spec = buildCreativeSpec(cfg, g, assets, it.ad_name, urlTags, variant);
         }
-        const creativeId = it.creative_id || (await meta.createCreative(cfg.adAccountId, spec));
-        if (!it.creative_id) await db.update("batch_items", { id: it.id }, { creative_id: creativeId });
-        const adId = await meta.createAd(cfg.adAccountId, { name: it.ad_name, adset_id: it.adset_id, creative: { creative_id: creativeId }, status });
+        let creativeId = it.creative_id as string | undefined;
+        if (!creativeId) {
+          try {
+            creativeId = await meta.createCreative(cfg.adAccountId, spec);
+          } catch (e: any) {
+            // Meta refused several texts together with size-specific media: one ad per text instead.
+            const n = g && variant === undefined && g.files.length > 1 ? textVariants(cfg, g) : 1;
+            if (!ASSET_COUNT.test(e.message) || n < 2) throw e;
+            await log(batchId, `Meta does not allow ${n} texts with several sizes in one ad for ${it.ad_name}: making one ad per text`, "warn");
+            for (let v = 0; v < n; v++) {
+              const name = `${it.ad_name}_v${v + 1}`;
+              const cid = await meta.createCreative(cfg.adAccountId, buildCreativeSpec(cfg, g!, assets, name, urlTags, v));
+              const adId = await launchAd(cfg, { name, adset_id: it.adset_id, creative: { creative_id: cid } });
+              const row = { status: "done", ad_id: adId, creative_id: cid, ad_name: name, group_key: variantKey(g!.key, v), error: null, updated_at: new Date().toISOString() };
+              if (v === 0) await db.update("batch_items", { id: it.id }, row);
+              else await db.insert("batch_items", [{ ...row, batch_id: batchId, adset_id: it.adset_id, adset_name: it.adset_name, idx: 100000 + (it.idx ?? 0) * 10 + v }]);
+              await log(batchId, `Ad created: ${name} → ${it.adset_name}`);
+            }
+            continue;
+          }
+          await db.update("batch_items", { id: it.id }, { creative_id: creativeId });
+        }
+        const adId = await launchAd(cfg, { name: it.ad_name, adset_id: it.adset_id, creative: { creative_id: creativeId } });
         await db.update("batch_items", { id: it.id }, { status: "done", ad_id: adId, error: null, updated_at: new Date().toISOString() });
         await log(batchId, `Ad created: ${it.ad_name} → ${it.adset_name}`);
       } catch (e: any) {
@@ -248,6 +262,16 @@ export async function stepBatch(batchId: string, budgetMs = 40_000): Promise<Pro
   }
   const p = await progressOf(batchId);
   return { ...p, waiting: waiting || p.assets.processing > 0 };
+}
+
+// Create the ad. With a go-live time the ad is created ON (Active) and scheduled to start then,
+// like "Schedule" in Ads Manager. If Meta can't schedule it, it is created Paused and the
+// scheduler switches it on at the go-live time.
+async function launchAd(cfg: BatchConfig, params: Record<string, any>) {
+  if (!cfg.goLiveAt || new Date(cfg.goLiveAt).getTime() <= Date.now()) {
+    return meta.createAd(cfg.adAccountId, { ...params, status: cfg.goLiveAt ? "ACTIVE" : cfg.status });
+  }
+  return meta.createScheduledAd(cfg.adAccountId, params, cfg.goLiveAt);
 }
 
 // Activate ads of batches whose go-live time has passed.

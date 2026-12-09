@@ -49,7 +49,15 @@ function ClientEditor({ client, onClose, onSaved }: { client: any | null; onClos
   useEffect(() => { setC(client ? { ...client, defaults: { ...(client.defaults || {}) } } : null); setErr(""); }, [client]);
   const accounts = useApi<{ data: any[] }>(client ? "/api/meta/accounts" : null, [!!client]);
   const pages = useApi<{ data: any[]; pixels: any[] }>(c?.ad_account_id ? `/api/meta/pages?account=${c.ad_account_id}` : null, [c?.ad_account_id]);
-  const igs = useApi<{ data: { id: string; username: string; source: string }[]; notes?: string[] }>(c?.ad_account_id && c?.page_id ? `/api/meta/instagram?account=${c.ad_account_id}&page=${c.page_id}` : null, [c?.ad_account_id, c?.page_id]);
+  const [igLookup, setIgLookup] = useState("");
+  const [igPaste, setIgPaste] = useState("");
+  useEffect(() => { setIgLookup(client?.ig_user_id || ""); setIgPaste(""); }, [client]);
+  const igs = useApi<{ data: { id: string; username: string; source: string }[]; notes?: string[] }>(c?.ad_account_id && c?.page_id ? `/api/meta/instagram?account=${c.ad_account_id}&page=${c.page_id}${igLookup ? `&id=${encodeURIComponent(igLookup)}` : ""}` : null, [c?.ad_account_id, c?.page_id, igLookup]);
+  // After a lookup, select the account and use its real @username.
+  useEffect(() => {
+    const a = igLookup && igs.data?.data.find((x) => x.id === igLookup);
+    if (a) setC((cur: any) => (cur && (cur.ig_user_id !== a.id || cur.ig_username !== a.username) ? { ...cur, ig_user_id: a.id, ig_username: a.username } : cur));
+  }, [igs.data, igLookup]);
   if (!c) return null;
   const d = c.defaults;
   const setD = (p: any) => setC({ ...c, defaults: { ...d, ...p } });
@@ -89,15 +97,21 @@ function ClientEditor({ client, onClose, onSaved }: { client: any | null; onClos
             <option value="">{c.page_id ? "None: use the Facebook Page on Instagram" : "Choose a Page first"}</option>
             {(igs.data?.data || (c.ig_user_id ? [{ id: c.ig_user_id, username: c.ig_username, source: "" }] : [])).map((a: any) => <option key={a.id} value={a.id}>@{a.username}{a.source ? ` · ${a.source}` : ""}</option>)}
           </Select>
-          {c.page_id && igs.data && (
-            <details className="mt-1 text-xs text-slate-500">
-              <summary className="cursor-pointer select-none hover:text-slate-800">Account missing? Paste its Instagram ID</summary>
-              <div className="mt-2 space-y-2">
-                <Input placeholder="Instagram account ID, e.g. 17841400000000000" value={c.ig_user_id || ""} onChange={(e) => setC({ ...c, ig_user_id: e.target.value.trim(), ig_username: e.target.value.trim() ? c.ig_username || "custom" : "" })} />
-                <p>Find it in the client's Business Settings → Instagram accounts (the ID under the name), or in Meta Business Suite → Settings → Instagram.</p>
-                {!!igs.data.notes?.length && <p className="rounded-lg bg-slate-50 p-2 font-mono text-[10.5px] text-slate-500">Meta said: {igs.data.notes.join(" | ")}</p>}
-              </div>
-            </details>
+          {c.page_id && (
+            <div className="mt-1.5 flex items-center gap-3 text-xs">
+              <button type="button" className="font-medium text-brand-700 hover:underline" onClick={() => igs.reload()}>Refresh list</button>
+              <details className="text-slate-500">
+                <summary className="cursor-pointer select-none hover:text-slate-800">Connect an account that isn't listed</summary>
+                <div className="mt-2 space-y-2">
+                  <div className="flex gap-2">
+                    <Input placeholder="Instagram account ID, e.g. 17841400000000000" value={igPaste} onChange={(e) => setIgPaste(e.target.value.replace(/\D/g, ""))} />
+                    <Button size="sm" disabled={!igPaste} loading={igs.loading && !!igPaste} onClick={() => { if (igPaste === igLookup) igs.reload(); else setIgLookup(igPaste); }}>Connect</Button>
+                  </div>
+                  <p>Find the ID in Business Settings → Accounts → Instagram accounts (the number under the name). Tip: there, use <b>Connect assets → Ad accounts</b> to link the Instagram account to this ad account; it then shows up in this list on its own.</p>
+                  {!!igs.data?.notes?.length && <p className="rounded-lg bg-slate-50 p-2 font-mono text-[10.5px] text-slate-500">Meta said: {igs.data.notes.join(" | ")}</p>}
+                </div>
+              </details>
+            </div>
           )}
         </div>
         <div>

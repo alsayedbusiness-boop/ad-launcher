@@ -48,10 +48,10 @@ export function effectiveCopy(cfg: BatchConfig, ov?: Override) {
   };
 }
 
-// Meta allows only ONE primary text / headline / description per placement rule.
-// So an ad with several ratios AND several texts is split into one ad per text variant.
+// Number of text options (primary texts / headlines / descriptions) an ad carries.
+// All sizes and all texts go into ONE ad. Only if Meta refuses that combination
+// does the engine fall back to one ad per text (see engine.ts).
 export function textVariants(cfg: BatchConfig, group: CreativeGroup) {
-  if (group.files.length < 2) return 1;
   const c = effectiveCopy(cfg, cfg.overrides?.[group.key]);
   return Math.max(1, c.bodies.length, c.titles.length, c.descriptions.length);
 }
@@ -82,11 +82,14 @@ export function buildCreativeSpec(
   adName: string,
   urlTags?: string,
   variant?: number,
+  // "placement": Meta's placement customisation (one text per placement rule).
+  // "flex": placement media rules + several text options in one ad (what Ads Manager does).
+  mode: "placement" | "flex" = "flex",
 ): Record<string, any> {
   const ov = cfg.overrides?.[group.key];
   const c = effectiveCopy(cfg, ov);
-  // One text variant per ad when the ad has placement-specific media (see textVariants).
-  if (group.files.length > 1) {
+  // A specific text variant was asked for (fallback: one ad per text).
+  if (variant !== undefined) {
     const v = variant ?? 0;
     const pick = (a: string[]) => (a.length ? [a[v % a.length]] : a);
     c.bodies = pick(c.bodies); c.titles = pick(c.titles); c.descriptions = pick(c.descriptions);
@@ -158,6 +161,7 @@ export function buildCreativeSpec(
       : [],
   );
   const kinds = new Set(media.map((m) => m.kind));
+  const multiText = c.bodies.length > 1 || c.titles.length > 1 || c.descriptions.length > 1;
   const spec: Record<string, any> = {
     ...(images.length ? { images } : {}),
     ...(videos.length ? { videos } : {}),
@@ -167,7 +171,7 @@ export function buildCreativeSpec(
     link_urls: [{ website_url: c.link, ...(cfg.copy.displayLink ? { display_url: cfg.copy.displayLink } : {}) }],
     call_to_action_types: [cta ? c.cta : "LEARN_MORE"],
     ad_formats: kinds.size > 1 ? ["AUTOMATIC_FORMAT"] : kinds.has("video") ? ["SINGLE_VIDEO"] : ["SINGLE_IMAGE"],
-    optimization_type: placement ? "PLACEMENT" : "DEGREES_OF_FREEDOM",
+    optimization_type: placement && (mode === "placement" || !multiText) ? "PLACEMENT" : "DEGREES_OF_FREEDOM",
   };
   if (placement) {
     const idx = (r: string) => media.findIndex((m) => m.ratio === r);
