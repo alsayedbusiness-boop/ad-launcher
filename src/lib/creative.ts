@@ -48,6 +48,19 @@ export function effectiveCopy(cfg: BatchConfig, ov?: Override) {
   };
 }
 
+// Meta allows only ONE primary text / headline / description per placement rule.
+// So an ad with several ratios AND several texts is split into one ad per text variant.
+export function textVariants(cfg: BatchConfig, group: CreativeGroup) {
+  if (group.files.length < 2) return 1;
+  const c = effectiveCopy(cfg, cfg.overrides?.[group.key]);
+  return Math.max(1, c.bodies.length, c.titles.length, c.descriptions.length);
+}
+export const variantKey = (groupKey: string, v: number) => `${groupKey}~v${v}`;
+export function parseItemKey(key: string) {
+  const [g, v] = key.split("~v");
+  return { groupKey: g, variant: v === undefined ? undefined : Number(v) };
+}
+
 function featureSpec(cfg: BatchConfig) {
   if (!cfg.sendEnhancements) return undefined;
   const spec: Record<string, { enroll_status: string }> = {};
@@ -68,9 +81,16 @@ export function buildCreativeSpec(
   assets: Record<string, AssetState>,
   adName: string,
   urlTags?: string,
+  variant?: number,
 ): Record<string, any> {
   const ov = cfg.overrides?.[group.key];
   const c = effectiveCopy(cfg, ov);
+  // One text variant per ad when the ad has placement-specific media (see textVariants).
+  if (group.files.length > 1) {
+    const v = variant ?? 0;
+    const pick = (a: string[]) => (a.length ? [a[v % a.length]] : a);
+    c.bodies = pick(c.bodies); c.titles = pick(c.titles); c.descriptions = pick(c.descriptions);
+  }
   if (!c.link) throw new Error("A website link is required");
   if (!c.bodies.length) throw new Error("Add at least one primary text");
   const media: Media[] = group.files.map((f) => ({

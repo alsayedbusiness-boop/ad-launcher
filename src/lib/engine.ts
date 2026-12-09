@@ -2,7 +2,7 @@ import { db } from "./db";
 import * as meta from "./meta";
 import * as drive from "./drive";
 import { applyTemplate, applyUtm, today } from "./naming";
-import { buildCreativeSpec, buildPostCreativeSpec } from "./creative";
+import { buildCreativeSpec, buildPostCreativeSpec, parseItemKey, textVariants, variantKey } from "./creative";
 import type { AssetState, BatchConfig } from "./types";
 
 // The launch engine works in small steps so it fits inside serverless time limits.
@@ -23,8 +23,16 @@ export function itemNames(cfg: BatchConfig, batchName: string) {
         type: kinds.size > 1 ? "mixed" : [...kinds][0], ratio: g.files.map((f) => f.ratio).join("+"), n: n, batch: batchName,
       };
       const custom = cfg.overrides?.[g.key]?.adName;
-      items.push({ group_key: g.key, adset_id: as.id, adset_name: as.name, ad_name: custom || applyTemplate(cfg.naming, vars) });
-      n++;
+      const variants = textVariants(cfg, g);
+      for (let v = 0; v < variants; v++) {
+        const base = custom || applyTemplate(cfg.naming, { ...vars, n });
+        items.push({
+          group_key: variants > 1 ? variantKey(g.key, v) : g.key,
+          adset_id: as.id, adset_name: as.name,
+          ad_name: variants > 1 ? `${base}_v${v + 1}` : base,
+        });
+        n++;
+      }
     }
     for (const p of cfg.posts || []) {
       const vars = { filename: p.label, date: today(), client: cfg.clientName, adset: as.name, campaign: as.campaignName, type: "post", ratio: "", n, batch: batchName };
@@ -57,8 +65,16 @@ export async function prepareBatch(batchId: string) {
 
   const existing = await db.list("batch_items", { eq: { batch_id: batchId } });
   if (existing.length) {
-    // Retry: only reset failed items.
-    for (const it of existing.filter((i) => i.status === "error")) await db.update("batch_items", { id: it.id }, { status: "pending", error: null });
+    // Retry: re-plan everything that is not created yet (the plan may have changed,
+    // e.g. an ad split into one ad per text variant), keep what is already live.
+    const done = existing.filter((i) => i.status === "done" || i.ad_id);
+    const doneKeys = new Set(done.map((i) => `${i.group_key}|${i.adset_id}`));
+    for (const it of existing.filter((i) => !(i.status === "done" || i.ad_id))) await db.remove("batch_items", { id: it.id });
+    let idx = Math.max(-1, ...existing.map((i) => i.idx ?? 0)) + 1;
+    const rows = itemNames(cfg, batch.name)
+      .filter((r) => !doneKeys.has(`${r.group_key}|${r.adset_id}`))
+      .map((r) => ({ ...r, batch_id: batchId, idx: idx++ }));
+    if (rows.length) await db.insert("batch_items", rows);
   } else {
     const rows = itemNames(cfg, batch.name).map((r, idx) => ({ ...r, batch_id: batchId, idx }));
     if (rows.length) await db.insert("batch_items", rows);
@@ -176,7 +192,8 @@ export async function stepBatch(batchId: string, budgetMs = 40_000): Promise<Pro
     for (const it of items) {
       if (Date.now() > deadline) break;
       if (it.status !== "pending") continue;
-      const g = groups.get(it.group_key);
+      const { groupKey, variant } = parseItemKey(it.group_key);
+      const g = groups.get(groupKey);
       const vars = { filename: g?.baseName || it.ad_name, adset: it.adset_name, client: cfg.clientName, date: today(), ad_name: it.ad_name };
       const urlTags = applyUtm(cfg.copy.utm, vars);
       const status = cfg.goLiveAt ? "PAUSED" : cfg.status;
@@ -190,7 +207,7 @@ export async function stepBatch(batchId: string, budgetMs = 40_000): Promise<Pro
           const failed = files.map((f) => assets[f]).find((a) => a?.status === "error");
           if (failed) throw new Error(`Upload failed: ${failed.name} – ${failed.error}`);
           if (files.some((f) => assets[f]?.status !== "ready")) { waiting = true; continue; }
-          spec = buildCreativeSpec(cfg, g, assets, it.ad_name, urlTags);
+          spec = buildCreativeSpec(cfg, g, assets, it.ad_name, urlTags, variant);
         }
         const creativeId = it.creative_id || (await meta.createCreative(cfg.adAccountId, spec));
         if (!it.creative_id) await db.update("batch_items", { id: it.id }, { creative_id: creativeId });

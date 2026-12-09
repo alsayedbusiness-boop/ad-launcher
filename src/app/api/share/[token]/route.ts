@@ -20,7 +20,7 @@ export const GET = route(async (_r, ctx: { params: Promise<{ token: string }> })
     adsets: cfg.adsets?.map((a: any) => a.name) || [],
     ads: cfg.groups.map((g: any) => ({
       key: g.key,
-      name: names.find((n) => n.group_key === g.key)?.ad_name || g.baseName,
+      name: names.find((n) => n.group_key === g.key || n.group_key.startsWith(`${g.key}~v`))?.ad_name || g.baseName,
       files: g.files.map((f: any) => ({ id: f.id, ratio: f.ratio, video: f.mimeType.startsWith("video") })),
       copy: effectiveCopy(cfg, cfg.overrides?.[g.key]),
     })),

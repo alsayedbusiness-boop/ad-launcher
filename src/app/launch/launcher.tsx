@@ -12,6 +12,7 @@ import { DrivePicker, type DriveItem } from "@/components/drive-picker";
 import { PostsPicker } from "@/components/posts-picker";
 import { AdSetsPanel } from "@/components/adsets-panel";
 import { missingRatios, placementChecks } from "@/lib/placements";
+import { textVariants } from "@/lib/creative";
 import { LaunchProgress } from "@/components/launch-runner";
 import { FeedMock, StoryMock, pickFile } from "@/components/ad-mockup";
 import { groupFiles, ratioFrom } from "@/lib/grouping";
@@ -115,7 +116,7 @@ export function Launcher() {
   const setOverride = (key: string, o: Override) => set({ overrides: { ...cfg.overrides, [key]: { ...cfg.overrides[key], ...o } } });
 
   const adsetsCount = Math.max(1, cfg.adsets.length);
-  const adsTotal = cfg.adsets.length * (cfg.groups.length + cfg.posts.length);
+  const adsTotal = cfg.adsets.length * (cfg.groups.reduce((n, g) => n + textVariants(cfg, g), 0) + cfg.posts.length);
   const nameFor = (g: CreativeGroup, i: number) => {
     const kinds = new Set(g.files.map((f) => (f.mimeType.startsWith("video") ? "video" : "image")));
     return cfg.overrides[g.key]?.adName || applyTemplate(cfg.naming, {
@@ -239,6 +240,7 @@ export function Launcher() {
                       <p className="break-all font-mono text-[11px] leading-snug text-slate-700">{nameFor(g, i)}</p>
                       {g.thumbnailFileId && <p className="text-[10px] text-emerald-600">Custom thumbnail set</p>}
                       <PlacementChips ratios={g.files.map((f) => f.ratio)} />
+                      {textVariants(cfg, g) > 1 && <p className="pt-1 text-[10px] text-slate-500">{textVariants(cfg, g)} ads, one per text (Meta allows one text per placement)</p>}
                     </div>
                   </div>
                 ))}
