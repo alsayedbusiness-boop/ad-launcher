@@ -88,7 +88,13 @@ export type DriveFile = {
   videoMediaMetadata?: { width: number; height: number; durationMillis: string };
 };
 
-const FILE_FIELDS = "id,name,mimeType,size,thumbnailLink,modifiedTime,imageMediaMetadata(width,height),videoMediaMetadata(width,height,durationMillis)";
+const FILE_FIELDS = "id,name,mimeType,size,thumbnailLink,modifiedTime,imageMediaMetadata(width,height),videoMediaMetadata(width,height,durationMillis),shortcutDetails(targetId,targetMimeType)";
+const SHORTCUT = "application/vnd.google-apps.shortcut";
+// Treat a shortcut as the folder/file it points to.
+function resolve(f: any): DriveFile {
+  if (f.mimeType === SHORTCUT && f.shortcutDetails) return { ...f, id: f.shortcutDetails.targetId, mimeType: f.shortcutDetails.targetMimeType };
+  return f;
+}
 const common = { supportsAllDrives: "true", includeItemsFromAllDrives: "true" };
 
 export async function listFolder(folderId: string): Promise<DriveFile[]> {
@@ -98,13 +104,14 @@ export async function listFolder(folderId: string): Promise<DriveFile[]> {
   do {
     const j = await gapi("files", {
       ...common,
-      q: `'${folderId.replace(/'/g, "")}' in parents and trashed = false`,
+      // "shared" = the "Shared with me" view.
+      q: folderId === "shared" ? "sharedWithMe = true and trashed = false" : `'${folderId.replace(/'/g, "")}' in parents and trashed = false`,
       fields: `nextPageToken,files(${FILE_FIELDS})`,
       pageSize: "1000",
       orderBy: "folder,name",
       ...(pageToken ? { pageToken } : {}),
     });
-    out.push(...j.files);
+    out.push(...j.files.map(resolve));
     pageToken = j.nextPageToken || "";
   } while (pageToken);
   return out;

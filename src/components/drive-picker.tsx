@@ -68,7 +68,7 @@ export function DrivePicker({
         <>
           <span className="mr-auto text-sm text-slate-500">{sel.size} selected</span>
           <Button onClick={onClose}>Cancel</Button>
-          <Button variant="primary" disabled={!sel.size} onClick={() => { onPick([...sel.values()], cur?.id !== "root" ? cur : undefined); onClose(); }}>
+          <Button variant="primary" disabled={!sel.size} onClick={() => { onPick([...sel.values()], cur?.id !== "root" && cur?.id !== "shared" ? cur : undefined); onClose(); }}>
             Add {sel.size || ""} {single ? "file" : "creatives"}
           </Button>
         </>
@@ -77,6 +77,7 @@ export function DrivePicker({
       <div className="flex gap-4">
         <div className="w-44 shrink-0 space-y-1 text-sm">
           <button onClick={() => open_({ id: "root", name: "My Drive" }, true)} className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left hover:bg-slate-100"><HardDrive className="h-4 w-4" /> My Drive</button>
+          <button onClick={() => open_({ id: "shared", name: "Shared with me" }, true)} className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left hover:bg-slate-100"><Users className="h-4 w-4" /> Shared with me</button>
           {startFolder?.id && (
             <button onClick={() => { setTrail([{ id: "root", name: "My Drive" }, startFolder]); load(startFolder.id); }} className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left hover:bg-slate-100"><Folder className="h-4 w-4 text-brand-600" /> <span className="truncate">{startFolder.name}</span></button>
           )}
@@ -151,16 +152,17 @@ export function FolderPicker({ open, onClose, onPick }: { open: boolean; onClose
   useEffect(() => { if (open) { setTrail([{ id: "root", name: "My Drive" }]); load("root"); api("/api/drive/drives").then((r) => setDrives(r.data)).catch(() => {}); } }, [open]);
   const cur = trail[trail.length - 1];
   return (
-    <Modal open={open} onClose={onClose} title="Choose a Drive folder" footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" disabled={cur.id === "root"} onClick={() => { onPick(cur); onClose(); }}>Use “{cur.name}”</Button></>}>
+    <Modal open={open} onClose={onClose} title="Choose a Drive folder" footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" disabled={cur.id === "root" || cur.id === "shared"} onClick={() => { onPick(cur); onClose(); }}>Use “{cur.name}”</Button></>}>
       <div className="mb-2 flex flex-wrap gap-1 text-sm text-slate-500">
         {trail.map((t, i) => <button key={i} className="hover:text-slate-900" onClick={() => { setTrail(trail.slice(0, i + 1)); load(t.id); }}>{i > 0 && "/ "}{t.name}</button>)}
       </div>
       <ErrorBox>{err}</ErrorBox>
       {loading ? <Spinner /> : (
         <div className="space-y-1">
-          {trail.length === 1 && drives.map((d) => <button key={d.id} onClick={() => { setTrail([d]); load(d.id); }} className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-slate-100"><Users className="h-4 w-4" /> {d.name}</button>)}
+          {trail.length === 1 && trail[0].id === "root" && <button onClick={() => { setTrail([{ id: "shared", name: "Shared with me" }]); load("shared"); }} className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-slate-100"><Users className="h-4 w-4 text-brand-600" /> Shared with me</button>}
+          {trail.length === 1 && trail[0].id === "root" && drives.map((d) => <button key={d.id} onClick={() => { setTrail([d]); load(d.id); }} className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-slate-100"><Users className="h-4 w-4" /> {d.name}</button>)}
           {items.map((f) => <button key={f.id} onClick={() => { setTrail([...trail, f]); load(f.id); }} className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-slate-100"><Folder className="h-4 w-4 text-brand-600" /> {f.name}</button>)}
-          {!items.length && <p className="py-4 text-sm text-slate-500">No sub-folders.</p>}
+          {!items.length && <p className="py-4 text-sm text-slate-500">No sub-folders here.{trail[0].id === "root" && trail.length === 1 ? " Client folders shared with you are under “Shared with me”." : ""}</p>}
         </div>
       )}
     </Modal>
