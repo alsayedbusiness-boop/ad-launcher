@@ -3,7 +3,7 @@ import { jwtVerify } from "jose";
 
 // Optimistic auth gate: unauthenticated visitors are sent to /login.
 // API routes verify the session again themselves.
-const PUBLIC = [/^\/login/, /^\/share\//, /^\/api\/auth\//, /^\/api\/share\//, /^\/api\/cron\//, /^\/_next\//, /^\/favicon/];
+const PUBLIC = [/^\/login/, /^\/privacy/, /^\/share\//, /^\/api\/auth\//, /^\/api\/share\//, /^\/api\/cron\//, /^\/_next\//, /^\/favicon/];
 
 export async function proxy(req: NextRequest) {
   const { pathname } = req.nextUrl;

@@ -28,7 +28,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
   const path = usePathname();
   const [open, setOpen] = useState(false);
   const [status, setStatus] = useState<any>(null);
-  const bare = path.startsWith("/login") || path.startsWith("/share");
+  const bare = path.startsWith("/login") || path.startsWith("/share") || path.startsWith("/privacy");
   useEffect(() => { setOpen(false); }, [path]);
   useEffect(() => { if (!bare) api("/api/status").then(setStatus).catch(() => {}); }, [bare, path]);
   if (bare) return <ToastProvider>{children}</ToastProvider>;
