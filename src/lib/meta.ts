@@ -119,6 +119,29 @@ export async function listPages(adAccountId: string) {
   return [...map.values()];
 }
 
+// Instagram accounts usable in ads: linked to the Page, available to the ad account,
+// or owned by / shared with the user's Business Manager(s).
+export async function listInstagramAccounts(adAccountId: string, pageId?: string) {
+  const f = "id,username,profile_pic";
+  const soft = (p: Promise<any[]>) => p.catch(() => [] as any[]);
+  const out = new Map<string, { id: string; username: string; source: string }>();
+  const add = (list: any[], source: string) => {
+    for (const a of list) if (a?.id && !out.has(a.id)) out.set(a.id, { id: a.id, username: a.username || a.name || a.id, source });
+  };
+  if (pageId) {
+    const page: any = await graph(pageId, { params: { fields: "instagram_business_account{id,username},connected_instagram_account{id,username}" } }).catch(() => ({}));
+    add([page.instagram_business_account, page.connected_instagram_account].filter(Boolean), "Linked to the Page");
+    add(await soft(graphAll(`${pageId}/instagram_accounts`, { fields: "id,username" })), "Linked to the Page");
+  }
+  if (adAccountId) add(await soft(graphAll(`${act(adAccountId)}/instagram_accounts`, { fields: f })), "Available to the ad account");
+  const businesses = await soft(graphAll("me/businesses", { fields: "id" }));
+  for (const b of businesses) {
+    add(await soft(graphAll(`${b.id}/instagram_accounts`, { fields: "id,username" })), "Business Manager");
+    add(await soft(graphAll(`${b.id}/owned_instagram_accounts`, { fields: "id,username" })), "Business Manager");
+  }
+  return [...out.values()];
+}
+
 export async function listPixels(adAccountId: string) {
   return graphAll(`${act(adAccountId)}/adspixels`, { fields: "id,name" }).catch(() => []);
 }

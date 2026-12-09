@@ -11,6 +11,7 @@ import {
 import { DrivePicker, type DriveItem } from "@/components/drive-picker";
 import { PostsPicker } from "@/components/posts-picker";
 import { AdSetsPanel } from "@/components/adsets-panel";
+import { missingRatios, placementChecks } from "@/lib/placements";
 import { LaunchProgress } from "@/components/launch-runner";
 import { FeedMock, StoryMock, pickFile } from "@/components/ad-mockup";
 import { groupFiles, ratioFrom } from "@/lib/grouping";
@@ -57,6 +58,7 @@ export function Launcher() {
   const clients = useApi<{ data: any[] }>("/api/clients");
   const client = clients.data?.data.find((c) => c.id === clientId);
   const pages = useApi<{ data: any[] }>(cfg.adAccountId ? `/api/meta/pages?account=${cfg.adAccountId}` : null, [cfg.adAccountId]);
+  const igs = useApi<{ data: { id: string; username: string }[] }>(cfg.adAccountId && cfg.pageId ? `/api/meta/instagram?account=${cfg.adAccountId}&page=${cfg.pageId}` : null, [cfg.adAccountId, cfg.pageId]);
   const copySets = useApi<{ data: any[] }>(`/api/copysets${clientId ? `?client=${clientId}` : ""}`, [clientId]);
 
   const set = (patch: Partial<BatchConfig>) => setCfg((c) => ({ ...c, ...patch }));
@@ -148,6 +150,7 @@ export function Launcher() {
     cfg.groups.length > 0 && !cfg.copy.bodies.some((b) => b.trim()) && "Add a primary text",
   ].filter(Boolean) as string[];
   const locked = !["draft", "scheduled"].includes(batchStatus);
+  const ratioGaps = cfg.groups.filter((g) => missingRatios(g.files.map((f) => f.ratio)).length > 0).length;
 
   return (
     <div className="pb-32">
@@ -165,13 +168,18 @@ export function Launcher() {
         {cfg.adAccountId && (
           <Select value={cfg.pageId} onChange={(e) => {
             const p = pages.data?.data.find((x) => x.id === e.target.value);
-            set({ pageId: e.target.value, igUserId: p?.instagram_business_account?.id || "" });
+            set({ pageId: e.target.value, igUserId: p?.instagram_business_account?.id || cfg.igUserId || "" });
           }} className="max-w-[220px]">
             <option value="">Facebook Page…</option>
             {(pages.data?.data || (client?.page_id ? [{ id: client.page_id, name: client.page_name }] : [])).map((p: any) => <option key={p.id} value={p.id}>{p.name}</option>)}
           </Select>
         )}
-        {cfg.igUserId ? <Badge tone="ACTIVE">Instagram</Badge> : cfg.pageId ? <Badge tone="pending">No Instagram</Badge> : null}
+        {cfg.pageId && (
+          <Select value={cfg.igUserId || ""} onChange={(e) => set({ igUserId: e.target.value })} className="max-w-[220px]" title="Instagram account used for these ads">
+            <option value="">No Instagram account (uses the Page)</option>
+            {(igs.data?.data || (cfg.igUserId ? [{ id: cfg.igUserId, username: client?.ig_username || cfg.igUserId }] : [])).map((a: any) => <option key={a.id} value={a.id}>Instagram: @{a.username}</option>)}
+          </Select>
+        )}
         <Badge tone={batchStatus}>{batchStatus}</Badge>
         {!clients.data?.data.length && !clients.loading && <Link className="text-sm text-brand-600 underline" href="/clients">Add your first client →</Link>}
       </div>
@@ -230,6 +238,7 @@ export function Launcher() {
                       <p className="text-[10px] font-medium uppercase tracking-wide text-slate-400">Ad name {cfg.overrides[g.key] && Object.keys(cfg.overrides[g.key]).length > 0 && <span className="text-brand-600">· edited</span>}</p>
                       <p className="break-all font-mono text-[11px] leading-snug text-slate-700">{nameFor(g, i)}</p>
                       {g.thumbnailFileId && <p className="text-[10px] text-emerald-600">Custom thumbnail set</p>}
+                      <PlacementChips ratios={g.files.map((f) => f.ratio)} />
                     </div>
                   </div>
                 ))}
@@ -253,7 +262,7 @@ export function Launcher() {
         <div className="mx-auto flex max-w-[1520px] flex-wrap items-center gap-2 rounded-2xl bg-white/80 px-4 py-3 shadow-lift ring-1 ring-slate-200/80 backdrop-blur-xl">
           <p className="mr-auto flex items-center gap-2 pl-1 text-sm text-slate-500">
             <span className={cx("h-2 w-2 rounded-full", problems.length ? "bg-amber-400" : "bg-emerald-500 shadow-[0_0_10px] shadow-emerald-400")} />
-            {problems.length ? <span className="text-amber-700">To launch: {problems.join(" · ")}</span> : <>Ready: <b className="text-slate-800">{adsTotal} ads</b> as <b className="text-slate-800">{cfg.goLiveAt ? `Paused → live ${new Date(cfg.goLiveAt).toLocaleString()}` : cfg.status === "ACTIVE" ? "Active" : "Paused"}</b></>}
+            {problems.length ? <span className="text-amber-700">To launch: {problems.join(" · ")}</span> : <>Ready: <b className="text-slate-800">{adsTotal} ads</b> as <b className="text-slate-800">{cfg.goLiveAt ? `Paused → live ${new Date(cfg.goLiveAt).toLocaleString()}` : cfg.status === "ACTIVE" ? "Active" : "Paused"}</b>{ratioGaps > 0 && <span className="ml-2 text-amber-700">· {ratioGaps} creative{ratioGaps > 1 ? "s" : ""} missing a ratio</span>}</>}
           </p>
           <Button onClick={() => setPreview(true)} disabled={!cfg.groups.length}><Eye className="h-4 w-4" /> Preview</Button>
           <Button onClick={() => save()} loading={saving} disabled={locked}><Save className="h-4 w-4" /> Save draft</Button>
@@ -462,6 +471,15 @@ function PreviewModal({ open, onClose, cfg, pageName, nameFor, save }: { open: b
         <div><p className="mb-2 text-center text-xs font-semibold text-slate-500">Feed</p><FeedMock {...props} file={pickFile(files, "feed")} /></div>
         <div><p className="mb-2 text-center text-xs font-semibold text-slate-500">Stories & Reels</p><StoryMock {...props} file={pickFile(files, "story")} /></div>
       </div>
+      <div className="mt-4 rounded-xl ring-1 ring-slate-200">
+        <p className="border-b border-slate-100 px-4 py-2 text-xs font-semibold uppercase tracking-wide text-slate-400">Placement check · this ad has {g.files.map((f) => f.ratio.replace("x", ":")).join(" + ")}</p>
+        {placementChecks(g.files.map((f) => f.ratio)).map((c) => (
+          <div key={c.key} className="flex items-start gap-3 border-b border-slate-50 px-4 py-2 text-sm last:border-0">
+            <span className={cx("mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[11px] font-bold", c.ok ? "bg-emerald-100 text-emerald-700" : "bg-amber-100 text-amber-800")}>{c.ok ? "✓" : "!"}</span>
+            <div className="min-w-0 flex-1"><p className="font-medium text-slate-800">{c.label} <span className="font-normal text-slate-400">· ideal {c.ideal}</span></p><p className="text-xs text-slate-500">{c.note}</p></div>
+          </div>
+        ))}
+      </div>
       <p className="mt-3 text-xs text-slate-500">A close approximation. After launch, the batch page shows Meta&apos;s own preview for each ad.</p>
     </Modal>
   );
@@ -475,5 +493,19 @@ function ScheduleModal({ open, onClose, onSchedule }: { open: boolean; onClose: 
       <p className="mb-3 text-sm text-slate-500">The app will upload and create the ads automatically at this time (needs the scheduler from the setup guide). To create ads now but start spending later, use “Go live at” instead.</p>
       <Label>Launch at</Label><Input type="datetime-local" value={at} onChange={(e) => setAt(e.target.value)} />
     </Modal>
+  );
+}
+
+// Per-creative check: does every placement get the right shape?
+function PlacementChips({ ratios }: { ratios: string[] }) {
+  const checks = placementChecks(ratios).slice(0, 2);
+  return (
+    <div className="flex flex-wrap gap-1 pt-1">
+      {checks.map((c) => (
+        <span key={c.key} title={`${c.label} (ideal ${c.ideal}): ${c.note}`} className={cx("inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] font-medium ring-1", c.ok ? "bg-emerald-50 text-emerald-700 ring-emerald-100" : "bg-amber-50 text-amber-800 ring-amber-200")}>
+          {c.ok ? "✓" : "!"} {c.label} {c.uses ? c.uses.replace("x", ":") : ""}
+        </span>
+      ))}
+    </div>
   );
 }

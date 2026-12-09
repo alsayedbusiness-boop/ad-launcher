@@ -49,10 +49,10 @@ function ClientEditor({ client, onClose, onSaved }: { client: any | null; onClos
   useEffect(() => { setC(client ? { ...client, defaults: { ...(client.defaults || {}) } } : null); setErr(""); }, [client]);
   const accounts = useApi<{ data: any[] }>(client ? "/api/meta/accounts" : null, [!!client]);
   const pages = useApi<{ data: any[]; pixels: any[] }>(c?.ad_account_id ? `/api/meta/pages?account=${c.ad_account_id}` : null, [c?.ad_account_id]);
+  const igs = useApi<{ data: { id: string; username: string; source: string }[] }>(c?.ad_account_id && c?.page_id ? `/api/meta/instagram?account=${c.ad_account_id}&page=${c.page_id}` : null, [c?.ad_account_id, c?.page_id]);
   if (!c) return null;
   const d = c.defaults;
   const setD = (p: any) => setC({ ...c, defaults: { ...d, ...p } });
-  const page = pages.data?.data.find((p) => p.id === c.page_id);
   return (
     <Modal open={!!client} onClose={onClose} wide title={c.id ? `Edit ${c.name}` : "Add client"} footer={<>
       {c.id && <Button variant="danger" className="mr-auto" onClick={async () => { await api(`/api/clients/${c.id}`, { method: "PATCH", body: { archived: !c.archived } }); onSaved(); }}>{c.archived ? "Unarchive" : "Archive"}</Button>}
@@ -60,7 +60,7 @@ function ClientEditor({ client, onClose, onSaved }: { client: any | null; onClos
       <Button variant="primary" loading={busy} onClick={async () => {
         setBusy(true); setErr("");
         try {
-          const body = { ...c, ig_user_id: page?.instagram_business_account?.id ?? c.ig_user_id, ig_username: page?.instagram_business_account?.username ?? c.ig_username };
+          const body = { ...c };
           if (c.id) await api(`/api/clients/${c.id}`, { method: "PATCH", body }); else await api("/api/clients", { method: "POST", body });
           toast("Client saved"); onSaved();
         } catch (e: any) { setErr(e.message); } finally { setBusy(false); }
@@ -78,11 +78,18 @@ function ClientEditor({ client, onClose, onSaved }: { client: any | null; onClos
         </div>
         <div>
           <Label>Facebook Page</Label>
-          <Select value={c.page_id || ""} onChange={(e) => { const p = pages.data?.data.find((x) => x.id === e.target.value); setC({ ...c, page_id: e.target.value, page_name: p?.name, ig_user_id: p?.instagram_business_account?.id || "", ig_username: p?.instagram_business_account?.username || "" }); }}>
+          <Select value={c.page_id || ""} onChange={(e) => { const p = pages.data?.data.find((x) => x.id === e.target.value); setC({ ...c, page_id: e.target.value, page_name: p?.name, ig_user_id: p?.instagram_business_account?.id || c.ig_user_id || "", ig_username: p?.instagram_business_account?.username || c.ig_username || "" }); }}>
             <option value="">Choose…</option>
             {(pages.data?.data || (c.page_id ? [{ id: c.page_id, name: c.page_name }] : [])).map((p: any) => <option key={p.id} value={p.id}>{p.name}</option>)}
           </Select>
-          <p className="mt-1 text-xs text-slate-500">Instagram: {c.ig_username ? `@${c.ig_username}` : "none linked to this Page"}</p>
+        </div>
+        <div>
+          <Label hint={igs.loading ? "loading…" : undefined}>Instagram account</Label>
+          <Select value={c.ig_user_id || ""} disabled={!c.page_id} onChange={(e) => { const a = igs.data?.data.find((x) => x.id === e.target.value); setC({ ...c, ig_user_id: e.target.value, ig_username: a?.username || "" }); }}>
+            <option value="">{c.page_id ? "None: use the Facebook Page on Instagram" : "Choose a Page first"}</option>
+            {(igs.data?.data || (c.ig_user_id ? [{ id: c.ig_user_id, username: c.ig_username, source: "" }] : [])).map((a: any) => <option key={a.id} value={a.id}>@{a.username}{a.source ? ` · ${a.source}` : ""}</option>)}
+          </Select>
+          {c.page_id && igs.data && !igs.data.data.length && <p className="mt-1 text-xs text-amber-700">No Instagram account found. In Business Manager, give your login (or system user) access to the client's Instagram account, then reopen this window.</p>}
         </div>
         <div>
           <Label>Google Drive folder</Label>

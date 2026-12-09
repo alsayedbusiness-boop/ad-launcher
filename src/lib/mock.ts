@@ -83,6 +83,8 @@ export function graph(path: string, opts: { method?: string; params?: Record<str
     if (p === "me/adaccounts") return ok(accounts);
     if (p === "me/businesses") return ok([]);
     if (p.endsWith("/promote_pages") || p === "me/accounts") return ok(pages);
+    if (p.endsWith("/instagram_accounts")) return ok([{ id: "ig1", username: "acme.skin" }, { id: "ig9", username: "acme.outlet" }]);
+    if (/^p\d$/.test(p)) { const pg = pages.find((x) => x.id === p); return { id: p, instagram_business_account: pg?.instagram_business_account }; }
     if (p.endsWith("/adspixels")) return ok([{ id: "px1", name: "Main Pixel" }]);
     if (p.endsWith("/campaigns")) return ok(campaigns);
     if (p.endsWith("/adsets")) return ok(adsets);
