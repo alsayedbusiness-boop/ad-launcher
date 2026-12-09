@@ -108,3 +108,9 @@ alter table batch_items enable row level security;
 alter table logs enable row level security;
 alter table rules enable row level security;
 alter table rule_runs enable row level security;
+
+-- Let the app's server key (service_role) use these tables, even when
+-- "Grant API access to new tables automatically" is switched off in Supabase.
+grant usage on schema public to service_role;
+grant all on all tables in schema public to service_role;
+grant all on all sequences in schema public to service_role;
