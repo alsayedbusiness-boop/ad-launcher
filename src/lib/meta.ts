@@ -96,9 +96,12 @@ export async function listAdAccounts() {
 }
 
 export async function listPages(adAccountId: string) {
-  const fields = "id,name,picture{url},instagram_business_account{id,username,profile_picture_url}";
-  const promote = await graphAll(`${act(adAccountId)}/promote_pages`, { fields }).catch(() => [] as any[]);
-  const mine = await graphAll("me/accounts", { fields }).catch(() => [] as any[]);
+  const full = "id,name,picture{url},instagram_business_account{id,username,profile_picture_url}";
+  // If Meta refuses the Instagram fields (missing permission), still list the pages.
+  const get = (path: string) =>
+    graphAll(path, { fields: full }).catch(() => graphAll(path, { fields: "id,name,picture{url}" })).catch(() => [] as any[]);
+  const promote = await get(`${act(adAccountId)}/promote_pages`);
+  const mine = await get("me/accounts");
   const map = new Map<string, any>();
   for (const p of [...promote, ...mine]) if (!map.has(p.id)) map.set(p.id, p);
   return [...map.values()];

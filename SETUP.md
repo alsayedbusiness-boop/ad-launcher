@@ -47,7 +47,7 @@ Set aside about 45 minutes. Do the steps in order.
 2. business.facebook.com → **Business Settings** → **Users → System users** → **Add** (name: `ad-launcher`, role: Admin).
 3. With the system user selected → **Assign assets**: add every ad account and Facebook Page you want to launch for (client accounts shared into your Business Manager are listed here too). Give **Full control / Manage**.
 4. **Apps** (in Business Settings → Accounts → Apps): make sure your Meta app is connected to the business, and assign the system user to the app.
-5. Back on the system user → **Generate new token** → choose your app → token expiration **Never** → tick: `ads_management`, `ads_read`, `business_management`, `pages_show_list`, `pages_read_engagement`, `pages_manage_ads`, `instagram_basic` → **Generate**. Copy the token.
+5. Back on the system user → **Generate new token** → choose your app → token expiration **Never** → tick: `ads_management`, `ads_read`, `business_management`, `pages_show_list`, `pages_read_engagement`, `pages_manage_ads` → **Generate**. Copy the token.
 6. In the Ad Launcher app → **Settings → Option B** → paste the token → **Save**. It shows "Connected as ad-launcher".
 
 When you onboard a new client later: assign their ad account and Page to the same system user (step 3). No new token needed.

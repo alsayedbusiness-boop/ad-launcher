@@ -4,7 +4,7 @@ import { route } from "@/lib/api";
 import { env, requireEnv } from "@/lib/env";
 import { randomToken } from "@/lib/crypto";
 
-const SCOPES = ["ads_management", "ads_read", "business_management", "pages_show_list", "pages_read_engagement", "pages_manage_ads", "instagram_basic"];
+const SCOPES = ["ads_management", "ads_read", "business_management", "pages_show_list", "pages_read_engagement", "pages_manage_ads"];
 
 export const GET = route(async () => {
   requireEnv("metaAppId");
