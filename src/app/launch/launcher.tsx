@@ -177,7 +177,7 @@ export function Launcher() {
         {cfg.pageId && (
           <Select value={cfg.igUserId || ""} onChange={(e) => set({ igUserId: e.target.value })} className="max-w-[220px]" title="Instagram account used for these ads">
             <option value="">No Instagram account (uses the Page)</option>
-            {(igs.data?.data || (cfg.igUserId ? [{ id: cfg.igUserId, username: client?.ig_username || cfg.igUserId }] : [])).map((a: any) => <option key={a.id} value={a.id}>Instagram: @{a.username}</option>)}
+            {[...(igs.data?.data || []), ...(cfg.igUserId && !igs.data?.data.some((a) => a.id === cfg.igUserId) ? [{ id: cfg.igUserId, username: client?.ig_username && client.ig_username !== "custom" ? client.ig_username : cfg.igUserId }] : [])].map((a: any) => <option key={a.id} value={a.id}>Instagram: @{a.username}</option>)}
           </Select>
         )}
         <Badge tone={batchStatus}>{batchStatus}</Badge>

@@ -49,7 +49,7 @@ function ClientEditor({ client, onClose, onSaved }: { client: any | null; onClos
   useEffect(() => { setC(client ? { ...client, defaults: { ...(client.defaults || {}) } } : null); setErr(""); }, [client]);
   const accounts = useApi<{ data: any[] }>(client ? "/api/meta/accounts" : null, [!!client]);
   const pages = useApi<{ data: any[]; pixels: any[] }>(c?.ad_account_id ? `/api/meta/pages?account=${c.ad_account_id}` : null, [c?.ad_account_id]);
-  const igs = useApi<{ data: { id: string; username: string; source: string }[] }>(c?.ad_account_id && c?.page_id ? `/api/meta/instagram?account=${c.ad_account_id}&page=${c.page_id}` : null, [c?.ad_account_id, c?.page_id]);
+  const igs = useApi<{ data: { id: string; username: string; source: string }[]; notes?: string[] }>(c?.ad_account_id && c?.page_id ? `/api/meta/instagram?account=${c.ad_account_id}&page=${c.page_id}` : null, [c?.ad_account_id, c?.page_id]);
   if (!c) return null;
   const d = c.defaults;
   const setD = (p: any) => setC({ ...c, defaults: { ...d, ...p } });
@@ -89,7 +89,16 @@ function ClientEditor({ client, onClose, onSaved }: { client: any | null; onClos
             <option value="">{c.page_id ? "None: use the Facebook Page on Instagram" : "Choose a Page first"}</option>
             {(igs.data?.data || (c.ig_user_id ? [{ id: c.ig_user_id, username: c.ig_username, source: "" }] : [])).map((a: any) => <option key={a.id} value={a.id}>@{a.username}{a.source ? ` · ${a.source}` : ""}</option>)}
           </Select>
-          {c.page_id && igs.data && !igs.data.data.length && <p className="mt-1 text-xs text-amber-700">No Instagram account found. In Business Manager, give your login (or system user) access to the client's Instagram account, then reopen this window.</p>}
+          {c.page_id && igs.data && (
+            <details className="mt-1 text-xs text-slate-500">
+              <summary className="cursor-pointer select-none hover:text-slate-800">Account missing? Paste its Instagram ID</summary>
+              <div className="mt-2 space-y-2">
+                <Input placeholder="Instagram account ID, e.g. 17841400000000000" value={c.ig_user_id || ""} onChange={(e) => setC({ ...c, ig_user_id: e.target.value.trim(), ig_username: e.target.value.trim() ? c.ig_username || "custom" : "" })} />
+                <p>Find it in the client's Business Settings → Instagram accounts (the ID under the name), or in Meta Business Suite → Settings → Instagram.</p>
+                {!!igs.data.notes?.length && <p className="rounded-lg bg-slate-50 p-2 font-mono text-[10.5px] text-slate-500">Meta said: {igs.data.notes.join(" | ")}</p>}
+              </div>
+            </details>
+          )}
         </div>
         <div>
           <Label>Google Drive folder</Label>
