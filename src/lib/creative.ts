@@ -1,0 +1,177 @@
+import type { AssetState, BatchConfig, CreativeGroup, Override } from "./types";
+
+// Meta "Advantage+ creative" features. false = OPT_OUT (Meta may not change your ad).
+// Meta renames these occasionally; if a launch errors on one, untick "send" for it in the client's settings.
+export const ENHANCEMENTS: { key: string; label: string }[] = [
+  { key: "text_optimizations", label: "Text improvements" },
+  { key: "image_touchups", label: "Visual touch-ups" },
+  { key: "image_brightness_and_contrast", label: "Brightness & contrast" },
+  { key: "image_templates", label: "Add overlays / templates" },
+  { key: "image_uncrop", label: "Expand image" },
+  { key: "image_animation", label: "Image animation" },
+  { key: "adapt_to_placement", label: "Adapt to placement" },
+  { key: "video_auto_crop", label: "Video auto-crop" },
+  { key: "add_text_overlay", label: "Add text overlay" },
+  { key: "enhance_cta", label: "Enhance CTA" },
+  { key: "description_automation", label: "Auto descriptions" },
+  { key: "inline_comment", label: "Relevant comments" },
+  { key: "music", label: "Add music" },
+  { key: "site_extensions", label: "Site links" },
+  { key: "product_extensions", label: "Show products" },
+  { key: "reveal_details_over_time", label: "Reveal details over time" },
+];
+
+export const CTAS = [
+  "SHOP_NOW", "LEARN_MORE", "SIGN_UP", "ORDER_NOW", "GET_OFFER", "BUY_NOW", "SUBSCRIBE", "DOWNLOAD",
+  "BOOK_TRAVEL", "CONTACT_US", "APPLY_NOW", "GET_QUOTE", "WATCH_MORE", "SEE_MENU", "NO_BUTTON",
+];
+
+const STORY_SPEC = {
+  publisher_platforms: ["facebook", "instagram", "messenger"],
+  facebook_positions: ["story", "facebook_reels"],
+  instagram_positions: ["story", "reels"],
+  messenger_positions: ["story"],
+};
+const FEED_SPEC = {
+  publisher_platforms: ["facebook", "instagram"],
+  facebook_positions: ["feed", "video_feeds", "marketplace", "search"],
+  instagram_positions: ["stream", "explore", "explore_home", "profile_feed"],
+};
+
+export function effectiveCopy(cfg: BatchConfig, ov?: Override) {
+  const clean = (a?: string[]) => (a || []).map((s) => s.trim()).filter(Boolean);
+  return {
+    bodies: clean(ov?.bodies?.length ? ov.bodies : cfg.copy.bodies),
+    titles: clean(ov?.titles?.length ? ov.titles : cfg.copy.titles),
+    descriptions: clean(cfg.copy.descriptions),
+    link: (ov?.link || cfg.copy.link || "").trim(),
+    cta: ov?.cta || cfg.copy.cta || "LEARN_MORE",
+  };
+}
+
+function featureSpec(cfg: BatchConfig) {
+  if (!cfg.sendEnhancements) return undefined;
+  const spec: Record<string, { enroll_status: string }> = {};
+  for (const { key } of ENHANCEMENTS) spec[key] = { enroll_status: cfg.enhancements?.[key] ? "OPT_IN" : "OPT_OUT" };
+  return { creative_features_spec: spec };
+}
+
+function identity(cfg: BatchConfig) {
+  return { page_id: cfg.pageId, ...(cfg.igUserId ? { instagram_user_id: cfg.igUserId } : {}) };
+}
+
+type Media = { kind: "image" | "video"; ratio: string; asset: AssetState; thumbHash?: string };
+
+// Build the adcreative POST params for one creative group.
+export function buildCreativeSpec(
+  cfg: BatchConfig,
+  group: CreativeGroup,
+  assets: Record<string, AssetState>,
+  adName: string,
+  urlTags?: string,
+): Record<string, any> {
+  const ov = cfg.overrides?.[group.key];
+  const c = effectiveCopy(cfg, ov);
+  if (!c.link) throw new Error("A website link is required");
+  if (!c.bodies.length) throw new Error("Add at least one primary text");
+  const media: Media[] = group.files.map((f) => ({
+    kind: f.mimeType.startsWith("video") ? "video" : "image",
+    ratio: f.ratio,
+    asset: assets[f.id],
+    thumbHash: group.thumbnailFileId ? assets[group.thumbnailFileId]?.hash : undefined,
+  }));
+  for (const m of media) if (m.asset?.status !== "ready") throw new Error(`Media not ready: ${m.asset?.name}`);
+  const cta = c.cta === "NO_BUTTON" ? undefined : { type: c.cta, value: { link: c.link } };
+  const common: Record<string, any> = {
+    name: adName,
+    degrees_of_freedom_spec: featureSpec(cfg),
+    contextual_multi_ads: { enroll_status: cfg.multiAdvertiser ? "OPT_IN" : "OPT_OUT" },
+    ...(urlTags ? { url_tags: urlTags } : {}),
+  };
+  const simple = media.length === 1 && c.bodies.length === 1 && c.titles.length <= 1 && c.descriptions.length <= 1;
+
+  if (simple) {
+    const m = media[0];
+    if (m.kind === "image") {
+      return {
+        ...common,
+        object_story_spec: {
+          ...identity(cfg),
+          link_data: {
+            image_hash: m.asset.hash,
+            link: c.link,
+            message: c.bodies[0],
+            ...(c.titles[0] ? { name: c.titles[0] } : {}),
+            ...(c.descriptions[0] ? { description: c.descriptions[0] } : {}),
+            ...(cfg.copy.displayLink ? { caption: cfg.copy.displayLink } : {}),
+            ...(cta ? { call_to_action: cta } : {}),
+          },
+        },
+      };
+    }
+    return {
+      ...common,
+      object_story_spec: {
+        ...identity(cfg),
+        video_data: {
+          video_id: m.asset.videoId,
+          ...(m.thumbHash ? { image_hash: m.thumbHash } : { image_url: m.asset.thumbUrl }),
+          message: c.bodies[0],
+          ...(c.titles[0] ? { title: c.titles[0] } : {}),
+          ...(c.descriptions[0] ? { link_description: c.descriptions[0] } : {}),
+          call_to_action: cta || { type: "LEARN_MORE", value: { link: c.link } },
+        },
+      },
+    };
+  }
+
+  // Asset feed: several texts and/or placement-specific media.
+  const placement = media.length > 1;
+  const label = (i: number) => `m${i}`;
+  const images = media.flatMap((m, i) => (m.kind === "image" ? [{ hash: m.asset.hash, ...(placement ? { adlabels: [{ name: label(i) }] } : {}) }] : []));
+  const videos = media.flatMap((m, i) =>
+    m.kind === "video"
+      ? [{
+          video_id: m.asset.videoId,
+          ...(m.thumbHash ? { thumbnail_hash: m.thumbHash } : { thumbnail_url: m.asset.thumbUrl }),
+          ...(placement ? { adlabels: [{ name: label(i) }] } : {}),
+        }]
+      : [],
+  );
+  const kinds = new Set(media.map((m) => m.kind));
+  const spec: Record<string, any> = {
+    ...(images.length ? { images } : {}),
+    ...(videos.length ? { videos } : {}),
+    bodies: c.bodies.map((text) => ({ text })),
+    ...(c.titles.length ? { titles: c.titles.map((text) => ({ text })) } : {}),
+    ...(c.descriptions.length ? { descriptions: c.descriptions.map((text) => ({ text })) } : {}),
+    link_urls: [{ website_url: c.link, ...(cfg.copy.displayLink ? { display_url: cfg.copy.displayLink } : {}) }],
+    call_to_action_types: [cta ? c.cta : "LEARN_MORE"],
+    ad_formats: kinds.size > 1 ? ["AUTOMATIC_FORMAT"] : kinds.has("video") ? ["SINGLE_VIDEO"] : ["SINGLE_IMAGE"],
+    optimization_type: placement ? "PLACEMENT" : "DEGREES_OF_FREEDOM",
+  };
+  if (placement) {
+    const idx = (r: string) => media.findIndex((m) => m.ratio === r);
+    const story = idx("9x16");
+    const feed = [idx("4x5"), idx("1x1"), idx("16x9")].find((i) => i >= 0) ?? 0;
+    const fallback = [idx("1x1"), idx("4x5"), idx("16x9"), idx("9x16")].find((i) => i >= 0) ?? 0;
+    const lbl = (i: number) => (media[i].kind === "image" ? { image_label: { name: label(i) } } : { video_label: { name: label(i) } });
+    const rules: any[] = [];
+    if (story >= 0) rules.push({ customization_spec: STORY_SPEC, ...lbl(story) });
+    rules.push({ customization_spec: FEED_SPEC, ...lbl(feed) });
+    rules.push({ customization_spec: {}, ...lbl(fallback) }); // default for all other placements
+    spec.asset_customization_rules = rules.map((r, i) => ({ ...r, priority: i + 1 }));
+  }
+  return { ...common, object_story_spec: identity(cfg), asset_feed_spec: spec };
+}
+
+// Creative for an existing post (keeps likes, comments & shares).
+export function buildPostCreativeSpec(cfg: BatchConfig, objectStoryId: string, adName: string, urlTags?: string) {
+  return {
+    name: adName,
+    object_story_id: objectStoryId,
+    contextual_multi_ads: { enroll_status: cfg.multiAdvertiser ? "OPT_IN" : "OPT_OUT" },
+    degrees_of_freedom_spec: featureSpec(cfg),
+    ...(urlTags ? { url_tags: urlTags } : {}),
+  };
+}

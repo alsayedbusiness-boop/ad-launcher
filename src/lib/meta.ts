@@ -1,0 +1,222 @@
+import { env } from "./env";
+import { getSecret } from "./settings";
+import * as mock from "./mock";
+
+// Thin wrapper around the Meta Marketing (Graph) API.
+const GRAPH = () => `https://graph.facebook.com/${env.metaApiVersion}`;
+const GRAPH_VIDEO = () => `https://graph-video.facebook.com/${env.metaApiVersion}`;
+
+export class MetaError extends Error {
+  constructor(message: string, public code?: number, public subcode?: number, public raw?: any) {
+    super(message);
+  }
+}
+
+export async function metaToken(): Promise<string> {
+  const t = await getSecret("meta_token");
+  if (!t) throw new MetaError("Meta is not connected. Go to Settings → Connect Meta.");
+  return t;
+}
+
+function friendly(err: any): string {
+  const e = err?.error || err;
+  const parts = [e?.error_user_title, e?.error_user_msg || e?.message].filter(Boolean);
+  return parts.join(": ") || "Unknown Meta API error";
+}
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+export async function graph<T = any>(
+  pathOrUrl: string,
+  opts: { method?: "GET" | "POST" | "DELETE"; params?: Record<string, any>; form?: FormData; video?: boolean; token?: string } = {},
+): Promise<T> {
+  if (env.demo) return mock.graph(pathOrUrl, opts) as T;
+  const token = opts.token || (await metaToken());
+  const method = opts.method || "GET";
+  const base = opts.video ? GRAPH_VIDEO() : GRAPH();
+  const url = new URL(pathOrUrl.startsWith("http") ? pathOrUrl : `${base}/${pathOrUrl.replace(/^\//, "")}`);
+  const enc = (v: any) => (typeof v === "string" ? v : JSON.stringify(v));
+  let body: any;
+  if (method === "GET" || method === "DELETE") {
+    for (const [k, v] of Object.entries(opts.params || {})) if (v !== undefined) url.searchParams.set(k, enc(v));
+    url.searchParams.set("access_token", token);
+  } else if (opts.form) {
+    body = opts.form;
+    body.set("access_token", token);
+  } else {
+    const p = new URLSearchParams();
+    for (const [k, v] of Object.entries(opts.params || {})) if (v !== undefined) p.set(k, enc(v));
+    p.set("access_token", token);
+    body = p;
+  }
+  for (let attempt = 0; ; attempt++) {
+    const res = await fetch(url, { method, body, cache: "no-store" });
+    const json: any = await res.json().catch(() => ({}));
+    if (res.ok && !json.error) return json as T;
+    const e = json.error || {};
+    // Rate limits / transient errors: back off and retry a few times.
+    const transient = [1, 2, 4, 17, 32, 613, 80004].includes(e.code) || e.is_transient || res.status >= 500;
+    if (transient && attempt < 3) {
+      await sleep(1500 * (attempt + 1) ** 2);
+      continue;
+    }
+    throw new MetaError(friendly(json), e.code, e.error_subcode, json);
+  }
+}
+
+// Follow paging.next until done (or until `max` rows).
+export async function graphAll<T = any>(path: string, params: Record<string, any> = {}, max = 2000): Promise<T[]> {
+  if (env.demo) return mock.graph(path, { params }).data as T[];
+  let out: T[] = [];
+  let page: any = await graph(path, { params: { limit: 200, ...params } });
+  while (true) {
+    out = out.concat(page.data || []);
+    if (!page.paging?.next || out.length >= max) break;
+    page = await graph(page.paging.next);
+  }
+  return out;
+}
+
+export const act = (id: string) => (id.startsWith("act_") ? id : `act_${id}`);
+
+// ---------- Account discovery ----------
+export async function listAdAccounts() {
+  const fields = "id,name,account_status,currency,business{id,name}";
+  const own = await graphAll("me/adaccounts", { fields }).catch(() => [] as any[]);
+  const map = new Map<string, any>(own.map((a: any) => [a.id, a]));
+  // Accounts shared into the user's Business Manager(s).
+  const businesses = await graphAll("me/businesses", { fields: "id,name" }).catch(() => [] as any[]);
+  for (const b of businesses) {
+    for (const edge of ["client_ad_accounts", "owned_ad_accounts"]) {
+      const accs = await graphAll(`${b.id}/${edge}`, { fields }).catch(() => [] as any[]);
+      for (const a of accs) if (!map.has(a.id)) map.set(a.id, a);
+    }
+  }
+  return [...map.values()].sort((a, b) => a.name.localeCompare(b.name));
+}
+
+export async function listPages(adAccountId: string) {
+  const fields = "id,name,picture{url},instagram_business_account{id,username,profile_picture_url}";
+  const promote = await graphAll(`${act(adAccountId)}/promote_pages`, { fields }).catch(() => [] as any[]);
+  const mine = await graphAll("me/accounts", { fields }).catch(() => [] as any[]);
+  const map = new Map<string, any>();
+  for (const p of [...promote, ...mine]) if (!map.has(p.id)) map.set(p.id, p);
+  return [...map.values()];
+}
+
+export async function listPixels(adAccountId: string) {
+  return graphAll(`${act(adAccountId)}/adspixels`, { fields: "id,name" }).catch(() => []);
+}
+
+export async function listCampaigns(adAccountId: string) {
+  return graphAll(`${act(adAccountId)}/campaigns`, {
+    fields: "id,name,status,effective_status,objective,created_time",
+    filtering: [{ field: "effective_status", operator: "IN", value: ["ACTIVE", "PAUSED"] }],
+  });
+}
+
+export async function listAdSets(adAccountId: string) {
+  return graphAll(`${act(adAccountId)}/adsets`, {
+    fields: "id,name,status,effective_status,campaign{id,name,objective},daily_budget,lifetime_budget,created_time",
+    filtering: [{ field: "effective_status", operator: "IN", value: ["ACTIVE", "PAUSED", "CAMPAIGN_PAUSED"] }],
+  });
+}
+
+// ---------- Duplication ----------
+export async function copyAdSet(adsetId: string, newName: string, campaignId?: string) {
+  const r: any = await graph(`${adsetId}/copies`, {
+    method: "POST",
+    params: { deep_copy: false, status_option: "PAUSED", ...(campaignId ? { campaign_id: campaignId } : {}) },
+  });
+  const id = r.copied_adset_id || r.ad_object_ids?.[0]?.copied_id;
+  if (!id) throw new MetaError("Meta did not return the copied ad set id");
+  await graph(id, { method: "POST", params: { name: newName } });
+  return id as string;
+}
+
+export async function copyCampaign(campaignId: string, newName: string) {
+  const r: any = await graph(`${campaignId}/copies`, { method: "POST", params: { deep_copy: false, status_option: "PAUSED" } });
+  const id = r.copied_campaign_id || r.ad_object_ids?.[0]?.copied_id;
+  if (!id) throw new MetaError("Meta did not return the copied campaign id");
+  await graph(id, { method: "POST", params: { name: newName } });
+  return id as string;
+}
+
+// ---------- Media upload ----------
+export async function uploadImage(adAccountId: string, filename: string, bytes: ArrayBuffer | Uint8Array) {
+  const form = new FormData();
+  form.set("filename", new Blob([bytes as any]), filename);
+  const r: any = await graph(`${act(adAccountId)}/adimages`, { method: "POST", form });
+  const img: any = Object.values(r.images || {})[0];
+  if (!img?.hash) throw new MetaError("Image upload returned no hash");
+  return img.hash as string;
+}
+
+export async function videoUploadStart(adAccountId: string, fileSize: number) {
+  return graph<{ upload_session_id: string; video_id: string; start_offset: string; end_offset: string }>(
+    `${act(adAccountId)}/advideos`,
+    { method: "POST", video: true, params: { upload_phase: "start", file_size: fileSize } },
+  );
+}
+
+export async function videoUploadChunk(adAccountId: string, sessionId: string, startOffset: number, chunk: ArrayBuffer) {
+  const form = new FormData();
+  form.set("upload_phase", "transfer");
+  form.set("upload_session_id", sessionId);
+  form.set("start_offset", String(startOffset));
+  form.set("video_file_chunk", new Blob([chunk]), "chunk");
+  return graph<{ start_offset: string; end_offset: string }>(`${act(adAccountId)}/advideos`, { method: "POST", video: true, form });
+}
+
+export async function videoUploadFinish(adAccountId: string, sessionId: string, title: string) {
+  return graph(`${act(adAccountId)}/advideos`, {
+    method: "POST",
+    video: true,
+    params: { upload_phase: "finish", upload_session_id: sessionId, title },
+  });
+}
+
+export async function videoStatus(videoId: string) {
+  const r: any = await graph(videoId, { params: { fields: "status" } });
+  return r.status?.video_status as string; // ready | processing | error
+}
+
+export async function videoThumbnail(videoId: string) {
+  const r: any = await graph(`${videoId}/thumbnails`, { params: { fields: "uri,is_preferred" } });
+  const list = r.data || [];
+  return (list.find((t: any) => t.is_preferred) || list[0])?.uri as string | undefined;
+}
+
+// ---------- Creatives & ads ----------
+export async function createCreative(adAccountId: string, spec: Record<string, any>) {
+  const r: any = await graph(`${act(adAccountId)}/adcreatives`, { method: "POST", params: spec });
+  return r.id as string;
+}
+
+export async function createAd(adAccountId: string, params: Record<string, any>) {
+  const r: any = await graph(`${act(adAccountId)}/ads`, { method: "POST", params });
+  return r.id as string;
+}
+
+export async function setStatus(objectId: string, status: "ACTIVE" | "PAUSED") {
+  return graph(objectId, { method: "POST", params: { status } });
+}
+
+export async function adPreview(adId: string, format = "MOBILE_FEED_STANDARD") {
+  const r: any = await graph(`${adId}/previews`, { params: { ad_format: format } });
+  return r.data?.[0]?.body as string | undefined;
+}
+
+export async function pagePosts(pageId: string) {
+  if (env.demo) return mock.graph(`${pageId}/posts`, {}).data as any[];
+  const fields = "id,message,full_picture,created_time,permalink_url";
+  try {
+    const r: any = await graph(`${pageId}/ads_posts`, { params: { fields, include_inline_create: true, limit: 50 } });
+    return r.data || [];
+  } catch {
+    // Fall back to regular page posts using the Page's own token.
+    const page: any = await graph(pageId, { params: { fields: "access_token" } });
+    const r: any = await graph(`${pageId}/posts`, { params: { fields, limit: 50 }, token: page.access_token });
+    return r.data || [];
+  }
+}
