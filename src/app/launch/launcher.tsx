@@ -3,10 +3,10 @@ import { useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import {
-  CalendarClock, Eye, FolderOpen, Grid3x3, Image as ImageIcon, Layers, Link2, Pencil, Plus, Rocket, Save, Scissors, Share2, Table2, Trash2, Video, X, MessagesSquare,
+  CalendarClock, Eye, Megaphone, SlidersHorizontal, Type, FolderOpen, Grid3x3, Image as ImageIcon, Layers, Link2, Pencil, Plus, Rocket, Save, Scissors, Share2, Table2, Trash2, Video, X, MessagesSquare,
 } from "lucide-react";
 import {
-  api, Badge, Button, Card, cx, ErrorBox, Input, Label, Modal, Select, Textarea, Toggle, useApi, useToast,
+  api, Badge, Button, Card, cx, ErrorBox, Input, Label, Modal, Segmented, Select, Textarea, Toggle, useApi, useToast,
 } from "@/components/ui";
 import { DrivePicker, type DriveItem } from "@/components/drive-picker";
 import { PostsPicker } from "@/components/posts-picker";
@@ -150,10 +150,14 @@ export function Launcher() {
   const locked = !["draft", "scheduled"].includes(batchStatus);
 
   return (
-    <div className="pb-24">
+    <div className="pb-32">
       {/* top bar */}
-      <div className="mb-5 flex flex-wrap items-center gap-3">
-        <Input value={batchName} onChange={(e) => setBatchName(e.target.value)} className="max-w-xs font-semibold" />
+      <div className="mb-6 flex flex-wrap items-center gap-3">
+        <div className="mr-2">
+          <p className="text-[12px] font-medium text-slate-500">New launch</p>
+          <input value={batchName} onChange={(e) => setBatchName(e.target.value)} className="-ml-1 w-72 rounded-lg bg-transparent px-1 text-[24px] font-semibold tracking-[-0.02em] outline-none transition hover:bg-slate-900/[0.03] focus:bg-white focus:ring-2 focus:ring-brand-500" />
+        </div>
+        <div className="flex-1" />
         <Select value={clientId} onChange={(e) => applyClient(clients.data?.data.find((c) => c.id === e.target.value))} className="max-w-[220px]">
           <option value="">Choose client…</option>
           {clients.data?.data.filter((c) => !c.archived).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
@@ -167,16 +171,16 @@ export function Launcher() {
             {(pages.data?.data || (client?.page_id ? [{ id: client.page_id, name: client.page_name }] : [])).map((p: any) => <option key={p.id} value={p.id}>{p.name}</option>)}
           </Select>
         )}
-        {cfg.igUserId ? <Badge tone="ACTIVE">IG connected</Badge> : cfg.pageId ? <Badge tone="pending">No Instagram</Badge> : null}
+        {cfg.igUserId ? <Badge tone="ACTIVE">Instagram</Badge> : cfg.pageId ? <Badge tone="pending">No Instagram</Badge> : null}
         <Badge tone={batchStatus}>{batchStatus}</Badge>
         {!clients.data?.data.length && !clients.loading && <Link className="text-sm text-brand-600 underline" href="/clients">Add your first client →</Link>}
       </div>
       {locked && <div className="mb-4 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">This batch was already launched. <Link className="underline" href={`/batches/${batchId}`}>See results</Link> or duplicate it from Batches to reuse the setup.</div>}
       <ErrorBox>{err}</ErrorBox>
 
-      <div className="grid gap-5 xl:grid-cols-[minmax(380px,460px)_1fr]">
+      <div className="grid gap-6 xl:grid-cols-[minmax(380px,460px)_1fr]">
         {/* LEFT */}
-        <div className="space-y-5">
+        <div className="space-y-6">
           <AdSetsPanel account={cfg.adAccountId} value={cfg.adsets} onChange={(adsets) => set({ adsets })} />
           <CopyCard cfg={cfg} setCopy={setCopy} copySets={copySets.data?.data || []} clientId={clientId} reloadSets={copySets.reload} />
           <SettingsCard cfg={cfg} set={set} firstName={cfg.groups[0] ? nameFor(cfg.groups[0], 0) : ""} />
@@ -185,54 +189,52 @@ export function Launcher() {
         {/* RIGHT */}
         <Card
           pad={false}
+          icon={<Megaphone className="h-4 w-4" />}
           title={<span>Ads <span className="ml-1 text-slate-400">{cfg.groups.length + cfg.posts.length} creative(s) × {cfg.adsets.length} ad set(s) = {adsTotal} ads</span></span>}
           actions={<>
             <Toggle checked={cfg.autoGroup !== false} onChange={setAutoGroup} label={<span className="text-xs">Group placements</span>} />
-            <div className="flex rounded-lg border border-slate-200 p-0.5">
-              <button onClick={() => setView("grid")} className={cx("rounded-md p-1.5", view === "grid" && "bg-slate-100")} title="Grid"><Grid3x3 className="h-4 w-4" /></button>
-              <button onClick={() => setView("table")} className={cx("rounded-md p-1.5", view === "table" && "bg-slate-100")} title="Table mode"><Table2 className="h-4 w-4" /></button>
-            </div>
+            <Segmented value={view} onChange={setView} options={[{ value: "grid", label: <Grid3x3 className="h-3.5 w-3.5" /> }, { value: "table", label: <Table2 className="h-3.5 w-3.5" /> }]} />
             <Button size="sm" onClick={() => setPostsOpen(true)} disabled={!cfg.pageId}><MessagesSquare className="h-3.5 w-3.5" /> Existing posts</Button>
             <Button size="sm" variant="primary" onClick={() => setPicker(true)}><Plus className="h-3.5 w-3.5" /> Add from Drive</Button>
           </>}
         >
-          <div className="min-h-[420px] p-4">
+          <div className="min-h-[440px] p-5">
             {!cfg.groups.length && !cfg.posts.length ? (
-              <button onClick={() => setPicker(true)} className="flex h-[380px] w-full flex-col items-center justify-center gap-3 rounded-xl border-2 border-dashed border-slate-200 text-slate-500 hover:border-brand-500 hover:text-brand-600">
-                <FolderOpen className="h-10 w-10" />
-                <span className="text-sm font-semibold">Add creatives from Google Drive</span>
+              <button onClick={() => setPicker(true)} className="group flex h-[400px] w-full flex-col items-center justify-center gap-3 rounded-2xl border-2 border-dashed border-slate-200 bg-gradient-to-b from-slate-50/50 to-white text-slate-500 transition hover:border-brand-400 hover:from-brand-50/60">
+                <span className="flex h-16 w-16 items-center justify-center rounded-2xl bg-white text-brand-600 shadow-soft ring-1 ring-slate-200 transition group-hover:scale-105"><FolderOpen className="h-7 w-7" /></span>
+                <span className="text-[15px] font-semibold text-slate-800">Add creatives from Google Drive</span>
                 <span className="max-w-sm text-xs">Name files like <code>hook1_9x16.mp4</code> + <code>hook1_4x5.mp4</code> and they become one ad with the right version for each placement.</span>
               </button>
             ) : view === "grid" ? (
               <div className="grid grid-cols-2 gap-4 md:grid-cols-3 2xl:grid-cols-4">
                 {cfg.groups.map((g, i) => (
-                  <div key={g.key} className="group overflow-hidden rounded-xl border border-slate-200 bg-white">
+                  <div key={g.key} className="group overflow-hidden rounded-2xl bg-white shadow-soft ring-1 ring-slate-200/80 transition hover:-translate-y-0.5 hover:shadow-lift">
                     <div className="relative flex aspect-[4/5] gap-0.5 bg-slate-100">
                       {g.files.map((f) => (
                         <div key={f.id} className="relative flex-1 overflow-hidden">
                           <img src={thumb(f.id)} alt="" className="h-full w-full object-cover" />
-                          <span className="absolute bottom-1 left-1 flex items-center gap-1 rounded bg-black/60 px-1.5 py-0.5 text-[10px] font-semibold text-white">
+                          <span className="absolute bottom-1.5 left-1.5 flex items-center gap-1 rounded-md bg-black/55 px-1.5 py-0.5 text-[10px] font-semibold text-white backdrop-blur">
                             {f.mimeType.startsWith("video") ? <Video className="h-3 w-3" /> : <ImageIcon className="h-3 w-3" />}{f.ratio}
                           </span>
                         </div>
                       ))}
-                      {g.files.length > 1 && <span className="absolute right-1.5 top-1.5 flex items-center gap-1 rounded-full bg-brand-600 px-2 py-0.5 text-[10px] font-bold text-white"><Layers className="h-3 w-3" /> {g.files.length} placements</span>}
-                      <div className="absolute left-1.5 top-1.5 hidden gap-1 group-hover:flex">
+                      {g.files.length > 1 && <span className="absolute right-2 top-2 flex items-center gap-1 rounded-full bg-white/90 px-2 py-0.5 text-[10px] font-semibold text-brand-700 shadow-sm backdrop-blur"><Layers className="h-3 w-3" /> {g.files.length} placements</span>}
+                      <div className="absolute left-2 top-2 flex gap-1 opacity-0 transition group-hover:opacity-100">
                         <IconBtn title="Edit this ad" onClick={() => setEditKey(g.key)}><Pencil className="h-3.5 w-3.5" /></IconBtn>
                         {g.files.length > 1 && <IconBtn title="Split into separate ads" onClick={() => splitGroup(g)}><Scissors className="h-3.5 w-3.5" /></IconBtn>}
                         {g.files.some((f) => f.mimeType.startsWith("video")) && <IconBtn title="Choose custom thumbnail" onClick={() => setThumbFor(g.key)}><ImageIcon className="h-3.5 w-3.5" /></IconBtn>}
                         <IconBtn title="Remove" onClick={() => removeGroup(g.key)}><Trash2 className="h-3.5 w-3.5" /></IconBtn>
                       </div>
                     </div>
-                    <div className="space-y-1 p-2.5">
-                      <p className="text-[10px] font-semibold uppercase text-slate-400">Ad name {cfg.overrides[g.key] && Object.keys(cfg.overrides[g.key]).length > 0 && <span className="text-brand-600">· edited</span>}</p>
-                      <p className="break-all text-xs font-medium leading-snug">{nameFor(g, i)}</p>
+                    <div className="space-y-1 p-3">
+                      <p className="text-[10px] font-medium uppercase tracking-wide text-slate-400">Ad name {cfg.overrides[g.key] && Object.keys(cfg.overrides[g.key]).length > 0 && <span className="text-brand-600">· edited</span>}</p>
+                      <p className="break-all font-mono text-[11px] leading-snug text-slate-700">{nameFor(g, i)}</p>
                       {g.thumbnailFileId && <p className="text-[10px] text-emerald-600">Custom thumbnail set</p>}
                     </div>
                   </div>
                 ))}
                 {cfg.posts.map((p) => (
-                  <div key={p.objectStoryId} className="relative flex flex-col justify-between rounded-xl border border-slate-200 bg-slate-50 p-3">
+                  <div key={p.objectStoryId} className="relative flex min-h-[220px] flex-col justify-between rounded-2xl bg-gradient-to-br from-brand-50 to-sky-50 p-4 ring-1 ring-brand-100">
                     <MessagesSquare className="h-6 w-6 text-brand-600" />
                     <div><p className="text-[10px] font-semibold uppercase text-slate-400">Existing post</p><p className="break-all text-xs font-medium">{p.label}</p><p className="text-[10px] text-slate-500">{p.objectStoryId}</p></div>
                     <button onClick={() => set({ posts: cfg.posts.filter((x) => x.objectStoryId !== p.objectStoryId) })} className="absolute right-2 top-2 text-slate-400 hover:text-red-600"><X className="h-4 w-4" /></button>
@@ -247,9 +249,10 @@ export function Launcher() {
       </div>
 
       {/* bottom action bar */}
-      <div className="fixed bottom-0 left-56 right-0 z-30 border-t border-slate-200 bg-white/95 px-6 py-3 backdrop-blur">
-        <div className="flex flex-wrap items-center gap-2">
-          <p className="mr-auto text-sm text-slate-500">
+      <div className="fixed inset-x-0 bottom-4 z-30 px-4 lg:left-64 lg:px-10">
+        <div className="mx-auto flex max-w-[1520px] flex-wrap items-center gap-2 rounded-2xl bg-white/80 px-4 py-3 shadow-lift ring-1 ring-slate-200/80 backdrop-blur-xl">
+          <p className="mr-auto flex items-center gap-2 pl-1 text-sm text-slate-500">
+            <span className={cx("h-2 w-2 rounded-full", problems.length ? "bg-amber-400" : "bg-emerald-500 shadow-[0_0_10px] shadow-emerald-400")} />
             {problems.length ? <span className="text-amber-700">To launch: {problems.join(" · ")}</span> : <>Ready: <b className="text-slate-800">{adsTotal} ads</b> as <b className="text-slate-800">{cfg.goLiveAt ? `Paused → live ${new Date(cfg.goLiveAt).toLocaleString()}` : cfg.status === "ACTIVE" ? "Active" : "Paused"}</b></>}
           </p>
           <Button onClick={() => setPreview(true)} disabled={!cfg.groups.length}><Eye className="h-4 w-4" /> Preview</Button>
@@ -311,14 +314,14 @@ function CopyCard({ cfg, setCopy, copySets, clientId, reloadSets }: { cfg: Batch
   const [saveOpen, setSaveOpen] = useState(false);
   const [name, setName] = useState("");
   return (
-    <Card title="Ad copy" actions={<>
-      <Select className="h-8 max-w-[170px] py-1 text-xs" value="" onChange={(e) => {
+    <Card icon={<Type className="h-4 w-4" />} title="Ad copy" actions={<>
+      <div className="w-[170px]"><Select className="h-8 py-0! pl-3! text-xs" value="" onChange={(e) => {
         const s = copySets.find((x) => x.id === e.target.value);
         if (s) { setCopy({ bodies: s.bodies.length ? s.bodies : [""], titles: s.titles.length ? s.titles : [""], descriptions: s.descriptions }); toast(`Loaded “${s.name}”`); }
       }}>
         <option value="">Load copy set…</option>
         {copySets.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-      </Select>
+      </Select></div>
       <Button size="sm" onClick={() => setSaveOpen(true)}>Save</Button>
     </>}>
       <div className="space-y-4">
@@ -349,28 +352,26 @@ function SettingsCard({ cfg, set, firstName }: { cfg: BatchConfig; set: (p: Part
   const [showEnh, setShowEnh] = useState(false);
   const offCount = ENHANCEMENTS.filter((e) => !cfg.enhancements[e.key]).length;
   return (
-    <Card title="Launch settings">
+    <Card icon={<SlidersHorizontal className="h-4 w-4" />} title="Launch settings">
       <div className="space-y-4">
         <div>
           <Label hint={firstName && <span className="font-mono">→ {firstName}</span>}>Ad naming</Label>
           <Input value={cfg.naming} onChange={(e) => set({ naming: e.target.value })} className="font-mono text-xs" />
           <div className="mt-1.5 flex flex-wrap gap-1">
-            {NAMING_TOKENS.map((t) => <button key={t.token} title={t.help} onClick={() => set({ naming: `${cfg.naming}${cfg.naming.endsWith("_") || !cfg.naming ? "" : "_"}${t.token}` })} className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] text-slate-600 hover:bg-brand-50 hover:text-brand-700">{t.token}</button>)}
+            {NAMING_TOKENS.map((t) => <button key={t.token} title={t.help} onClick={() => set({ naming: `${cfg.naming}${cfg.naming.endsWith("_") || !cfg.naming ? "" : "_"}${t.token}` })} className="rounded-md bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] text-slate-600 transition hover:bg-brand-50 hover:text-brand-700">{t.token}</button>)}
           </div>
         </div>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <Label>Launch ads as</Label>
-            <div className="flex rounded-lg border border-slate-200 p-0.5 text-sm">
-              {(["PAUSED", "ACTIVE"] as const).map((s) => <button key={s} onClick={() => set({ status: s, goLiveAt: null })} className={cx("rounded-md px-3 py-1", cfg.status === s && !cfg.goLiveAt ? (s === "ACTIVE" ? "bg-emerald-600 text-white" : "bg-slate-800 text-white") : "text-slate-600")}>{s === "ACTIVE" ? "Active" : "Paused"}</button>)}
-            </div>
+            <Segmented value={cfg.goLiveAt ? ("" as any) : cfg.status} onChange={(s) => set({ status: s, goLiveAt: null })} options={[{ value: "PAUSED", label: "Paused" }, { value: "ACTIVE", label: "Active" }]} />
           </div>
           <div>
             <Label>Or go live at</Label>
             <Input type="datetime-local" className="w-[210px]" value={cfg.goLiveAt ? toLocal(cfg.goLiveAt) : ""} onChange={(e) => set({ goLiveAt: e.target.value ? new Date(e.target.value).toISOString() : null })} />
           </div>
         </div>
-        <div className="rounded-lg border border-slate-200 p-3">
+        <div className="rounded-xl bg-slate-50/80 p-4 ring-1 ring-slate-200/70">
           <div className="flex items-center justify-between">
             <div><p className="text-sm font-semibold">Advantage+ creative enhancements</p><p className="text-xs text-slate-500">{!cfg.sendEnhancements ? "Not sent, Meta's defaults apply" : `${offCount} of ${ENHANCEMENTS.length} locked OFF`}</p></div>
             <Button size="sm" onClick={() => setShowEnh(!showEnh)}>{showEnh ? "Hide" : "Edit"}</Button>
@@ -396,7 +397,7 @@ function TableMode({ cfg, nameFor, setOverride, removeGroup }: { cfg: BatchConfi
   return (
     <div className="scroll-thin overflow-x-auto">
       <table className="w-full min-w-[900px] text-sm">
-        <thead><tr className="border-b border-slate-200 text-left text-xs text-slate-500"><th className="p-2">Creative</th><th className="p-2">Ad name</th><th className="p-2">Primary text (override)</th><th className="p-2">Headline (override)</th><th className="p-2">Link (override)</th><th /></tr></thead>
+        <thead><tr className="border-b border-slate-100 bg-slate-50/60 text-left text-[11px] font-medium uppercase tracking-wide text-slate-500"><th className="p-2">Creative</th><th className="p-2">Ad name</th><th className="p-2">Primary text (override)</th><th className="p-2">Headline (override)</th><th className="p-2">Link (override)</th><th /></tr></thead>
         <tbody>
           {cfg.groups.map((g, i) => {
             const o = cfg.overrides[g.key] || {};

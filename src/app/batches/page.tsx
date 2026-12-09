@@ -17,10 +17,10 @@ export default function Batches() {
       <Card pad={false}>
         {loading ? <div className="p-6"><Spinner /></div> : !data?.data.length ? <Empty title="No batches" /> : (
           <table className="w-full text-sm">
-            <thead><tr className="border-b border-slate-200 text-left text-xs text-slate-500"><th className="p-3">Batch</th><th className="p-3">Client</th><th className="p-3">Status</th><th className="p-3">Ads</th><th className="p-3">Created</th><th className="p-3">Scheduled / live</th><th /></tr></thead>
+            <thead><tr className="border-b border-slate-100 bg-slate-50/60 text-left text-[11px] font-medium uppercase tracking-wide text-slate-500"><th className="p-3">Batch</th><th className="p-3">Client</th><th className="p-3">Status</th><th className="p-3">Ads</th><th className="p-3">Created</th><th className="p-3">Scheduled / live</th><th /></tr></thead>
             <tbody>
               {data.data.map((b) => (
-                <tr key={b.id} className="border-b border-slate-100 hover:bg-slate-50">
+                <tr key={b.id} className="border-b border-slate-100 transition hover:bg-slate-50/70">
                   <td className="p-3"><Link className="font-medium hover:text-brand-600" href={["draft", "scheduled"].includes(b.status) ? `/launch?batch=${b.id}` : `/batches/${b.id}`}>{b.name}</Link></td>
                   <td className="p-3 text-slate-600">{b.config?.clientName || "—"}</td>
                   <td className="p-3"><Badge tone={b.status}>{b.status}</Badge></td>

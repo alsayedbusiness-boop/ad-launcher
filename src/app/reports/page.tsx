@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
 import { ArrowDown, ArrowUp, BarChart3 } from "lucide-react";
-import { Badge, Card, cx, Empty, ErrorBox, fmtMoney, fmtNum, Input, PageHeader, Select, Spinner, useApi } from "@/components/ui";
+import { Badge, Card, cx, Empty, ErrorBox, fmtMoney, fmtNum, Input, PageHeader, Select, Spinner, Stat, useApi } from "@/components/ui";
 
 const PRESETS = [["today", "Today"], ["yesterday", "Yesterday"], ["last_3d", "Last 3 days"], ["last_7d", "Last 7 days"], ["last_14d", "Last 14 days"], ["last_30d", "Last 30 days"], ["this_month", "This month"], ["last_month", "Last month"], ["maximum", "Lifetime"]];
 const COLS: { key: string; label: string; fmt: (v: number, cur: string) => string; good?: "high" | "low" }[] = [
@@ -49,10 +49,12 @@ export default function Reports() {
         <Select value={preset} onChange={(e) => setPreset(e.target.value)} className="w-40">{PRESETS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</Select>
         <Select value={group} onChange={(e) => setGroup(e.target.value)} className="w-44"><option value="creative">Group by creative</option><option value="ad">Every ad</option></Select>
       </>} />
-      <div className="mb-5 grid gap-4 sm:grid-cols-5">
-        {[["Spend", fmtMoney(tot.spend, cur)], ["Results", fmtNum(tot.results)], ["Cost / result", tot.cpa ? fmtMoney(tot.cpa, cur) : "—"], ["ROAS", tot.roas ? fmtNum(tot.roas, 2) : "—"], ["CTR", `${fmtNum(tot.ctr, 2)}%`]].map(([l, v]) => (
-          <div key={l} className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm"><p className="text-xs font-semibold text-slate-500">{l}</p><p className="mt-1 text-xl font-bold">{v}</p></div>
-        ))}
+      <div className="mb-6 grid gap-4 sm:grid-cols-3 xl:grid-cols-5">
+        <Stat label="Spend" value={fmtMoney(tot.spend, cur)} />
+        <Stat label="Results" value={fmtNum(tot.results)} />
+        <Stat label="Cost / result" value={tot.cpa ? fmtMoney(tot.cpa, cur) : "—"} />
+        <Stat label="ROAS" value={tot.roas ? fmtNum(tot.roas, 2) : "—"} />
+        <Stat label="CTR" value={`${fmtNum(tot.ctr, 2)}%`} />
       </div>
       <Card pad={false} title={<span>{rows.length} {group === "creative" ? "creatives" : "ads"} <span className="ml-2 text-xs font-normal text-slate-400">results = {data?.resultAction}</span></span>} actions={<>
         <Input placeholder="Filter by name" value={q} onChange={(e) => setQ(e.target.value)} className="h-8 w-48 py-1 text-xs" />
@@ -63,8 +65,8 @@ export default function Reports() {
           <div className="scroll-thin overflow-x-auto">
             <table className="w-full min-w-[1000px] text-sm">
               <thead>
-                <tr className="border-b border-slate-200 text-left text-xs text-slate-500">
-                  <th className="p-3">Creative</th>
+                <tr className="border-b border-slate-100 bg-slate-50/60 text-left text-[11px] font-medium uppercase tracking-wide text-slate-500">
+                  <th className="p-3 pl-5">Creative</th>
                   {COLS.map((c) => (
                     <th key={c.key} className="cursor-pointer p-3 text-right hover:text-slate-900" onClick={() => setSort({ key: c.key, dir: sort.key === c.key ? (sort.dir === 1 ? -1 : 1) : -1 })}>
                       <span className="inline-flex items-center gap-1">{c.label}{sort.key === c.key && (sort.dir === -1 ? <ArrowDown className="h-3 w-3" /> : <ArrowUp className="h-3 w-3" />)}</span>
@@ -74,10 +76,10 @@ export default function Reports() {
               </thead>
               <tbody>
                 {rows.map((r) => (
-                  <tr key={r.id + r.name} className="border-b border-slate-100 hover:bg-slate-50">
-                    <td className="p-3">
+                  <tr key={r.id + r.name} className="border-b border-slate-100 transition hover:bg-slate-50/70">
+                    <td className="p-3 pl-5">
                       <div className="flex items-center gap-3">
-                        {r.thumb ? <img src={r.thumb} alt="" className="h-10 w-10 rounded object-cover" /> : <div className="h-10 w-10 rounded bg-slate-100" />}
+                        {r.thumb ? <img src={r.thumb} alt="" className="h-11 w-11 rounded-xl object-cover ring-1 ring-slate-200" /> : <div className="h-11 w-11 rounded-xl bg-gradient-to-br from-slate-100 to-slate-200" />}
                         <div className="min-w-0"><p className="max-w-[340px] truncate font-medium" title={r.name}>{r.name}</p><p className="text-xs text-slate-500">{r.ads ? `${r.ads} ad(s) · ` : `${r.adset} · `}<Badge tone={r.status === "ACTIVE" ? "ACTIVE" : "PAUSED"}>{r.status === "ACTIVE" ? "Active" : "Paused"}</Badge></p></div>
                       </div>
                     </td>

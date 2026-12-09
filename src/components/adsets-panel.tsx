@@ -1,6 +1,6 @@
 "use client";
 import { useMemo, useState } from "react";
-import { Copy, RefreshCw, Search } from "lucide-react";
+import { Copy, RefreshCw, Search, Target } from "lucide-react";
 import { api, Badge, Button, Card, cx, ErrorBox, Input, Label, Modal, Select, Spinner, useApi, useToast } from "./ui";
 
 export type AdSetRef = { id: string; name: string; campaignName?: string };
@@ -22,6 +22,7 @@ export function AdSetsPanel({ account, value, onChange }: { account: string; val
 
   return (
     <Card
+      icon={<Target className="h-4 w-4" />}
       title={<span>Ad sets <span className="ml-1 text-slate-400">{value.length} selected</span></span>}
       actions={<>
         <Button size="sm" variant="ghost" onClick={reload} title="Refresh"><RefreshCw className="h-3.5 w-3.5" /></Button>
@@ -38,16 +39,16 @@ export function AdSetsPanel({ account, value, onChange }: { account: string; val
           {value.length > 0 && (
             <div className="mb-2 flex flex-wrap gap-1.5">
               {value.map((v) => (
-                <button key={v.id} onClick={() => onChange(value.filter((x) => x.id !== v.id))} className="rounded-full bg-brand-50 px-2.5 py-1 text-xs font-medium text-brand-700 hover:bg-brand-100">{v.name} ×</button>
+                <button key={v.id} onClick={() => onChange(value.filter((x) => x.id !== v.id))} className="rounded-full bg-brand-50 px-2.5 py-1 text-xs font-medium text-brand-700 ring-1 ring-brand-100 transition hover:bg-brand-100">{v.name} ×</button>
               ))}
             </div>
           )}
           <ErrorBox>{error}</ErrorBox>
           {loading ? <div className="py-4"><Spinner /></div> : (
-            <div className="scroll-thin max-h-60 overflow-y-auto rounded-lg border border-slate-100">
+            <div className="scroll-thin max-h-64 overflow-y-auto rounded-xl ring-1 ring-slate-200/80">
               {byCampaign.map(([camp, list]) => (
                 <div key={camp}>
-                  <p className="sticky top-0 bg-slate-50 px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wide text-slate-500">{camp}</p>
+                  <p className="sticky top-0 bg-slate-50/95 px-3 py-1.5 text-[10.5px] font-semibold uppercase tracking-wide text-slate-500 backdrop-blur">{camp}</p>
                   {list.map((a) => (
                     <label key={a.id} className={cx("flex cursor-pointer items-center gap-2 px-3 py-2 text-sm hover:bg-slate-50", selected.has(a.id) && "bg-brand-50/60")}>
                       <input type="checkbox" checked={selected.has(a.id)} onChange={() => toggle(a)} className="accent-brand-600" />

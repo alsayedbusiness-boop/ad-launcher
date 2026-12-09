@@ -1,16 +1,39 @@
 @import "tailwindcss";
 
 @theme {
-  --color-brand-50: #eef4ff;
-  --color-brand-100: #d9e6ff;
-  --color-brand-500: #3b6cf6;
-  --color-brand-600: #2952e3;
-  --color-brand-700: #2141b8;
-  --color-ink: #0f172a;
-  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --color-brand-50: #f1f0ff;
+  --color-brand-100: #e4e2ff;
+  --color-brand-200: #cdc9ff;
+  --color-brand-400: #8b82ff;
+  --color-brand-500: #6d5efc;
+  --color-brand-600: #5b46f0;
+  --color-brand-700: #4a35d4;
+  --color-ink: #0b0c15;
+  --font-sans: var(--font-geist), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, monospace;
+  --shadow-soft: 0 1px 2px rgb(16 24 40 / 0.04), 0 4px 16px -4px rgb(16 24 40 / 0.06);
+  --shadow-lift: 0 2px 4px rgb(16 24 40 / 0.04), 0 16px 40px -12px rgb(16 24 40 / 0.18);
+  --animate-pop: pop 0.16s ease-out;
+  --animate-fade: fade 0.2s ease-out;
 }
 
+@keyframes pop { from { opacity: 0; transform: translateY(6px) scale(0.98); } to { opacity: 1; transform: none; } }
+@keyframes fade { from { opacity: 0; } to { opacity: 1; } }
+
 html, body { height: 100%; }
-body { background: #f6f7fb; color: #0f172a; -webkit-font-smoothing: antialiased; }
+body {
+  color: #0b0c15;
+  -webkit-font-smoothing: antialiased;
+  background:
+    radial-gradient(1200px 500px at 85% -10%, rgb(109 94 252 / 0.07), transparent 60%),
+    radial-gradient(900px 400px at 20% -20%, rgb(56 189 248 / 0.06), transparent 60%),
+    #f7f7fa;
+  background-attachment: fixed;
+  font-feature-settings: "ss01", "cv11";
+}
+::selection { background: rgb(109 94 252 / 0.2); }
 .scroll-thin::-webkit-scrollbar { width: 8px; height: 8px; }
-.scroll-thin::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 8px; }
+.scroll-thin::-webkit-scrollbar-thumb { background: #d4d4dc; border-radius: 8px; }
+.scroll-thin::-webkit-scrollbar-track { background: transparent; }
+input[type="checkbox"] { accent-color: #5b46f0; width: 15px; height: 15px; }
+.tabular { font-variant-numeric: tabular-nums; }

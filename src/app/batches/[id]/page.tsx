@@ -1,8 +1,8 @@
 "use client";
 import { use, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { CheckCircle2, Copy, ExternalLink, Eye, Link2, Loader2, RotateCcw, XCircle } from "lucide-react";
-import { adsManagerUrl, api, Badge, Button, Card, cx, fmtDate, Modal, PageHeader, Spinner, useApi, useToast } from "@/components/ui";
+import { AlertCircle, CheckCircle2, Clock, Copy, ExternalLink, Eye, Layers, Link2, Loader2, RotateCcw, XCircle } from "lucide-react";
+import { adsManagerUrl, api, Badge, Button, Card, cx, fmtDate, Modal, PageHeader, Spinner, Stat, useApi, useToast } from "@/components/ui";
 import { runBatch } from "@/components/launch-runner";
 
 export default function BatchPage({ params }: { params: Promise<{ id: string }> }) {
@@ -42,11 +42,11 @@ export default function BatchPage({ params }: { params: Promise<{ id: string }> 
           <a href={adsManagerUrl(cfg.adAccountId, done.map((d) => d.ad_id))} target="_blank" rel="noreferrer"><Button variant="primary"><ExternalLink className="h-4 w-4" /> Open in Ads Manager</Button></a>
         </>}
       />
-      <div className="mb-5 grid gap-4 sm:grid-cols-4">
-        <Stat label="Ads created" value={`${done.length}/${items.length}`} tone="text-emerald-600" />
-        <Stat label="Failed" value={errors.length} tone={errors.length ? "text-red-600" : ""} />
-        <Stat label="Ad sets" value={cfg.adsets?.length || 0} />
-        <Stat label="Status at launch" value={cfg.goLiveAt ? (b.went_live ? "Live" : `Live ${fmtDate(cfg.goLiveAt)}`) : cfg.status === "ACTIVE" ? "Active" : "Paused"} />
+      <div className="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <Stat label="Ads created" value={`${done.length}/${items.length}`} icon={<CheckCircle2 className="h-5 w-5" />} tone="green" />
+        <Stat label="Failed" value={errors.length} icon={<AlertCircle className="h-5 w-5" />} tone={errors.length ? "rose" : "slate"} />
+        <Stat label="Ad sets" value={cfg.adsets?.length || 0} icon={<Layers className="h-5 w-5" />} tone="sky" />
+        <Stat label="Status at launch" value={cfg.goLiveAt ? (b.went_live ? "Live" : "Scheduled") : cfg.status === "ACTIVE" ? "Active" : "Paused"} sub={cfg.goLiveAt && !b.went_live ? fmtDate(cfg.goLiveAt) : undefined} icon={<Clock className="h-5 w-5" />} tone="amber" />
       </div>
       {running && <div className="mb-4 flex items-center gap-2 rounded-lg bg-brand-50 px-3 py-2 text-sm text-brand-700"><Loader2 className="h-4 w-4 animate-spin" /> Launch in progress… this page updates by itself.</div>}
       <Card pad={false} title={
@@ -56,7 +56,7 @@ export default function BatchPage({ params }: { params: Promise<{ id: string }> 
       }>
         {tab === "ads" ? (
           <table className="w-full text-sm">
-            <thead><tr className="border-b border-slate-200 text-left text-xs text-slate-500"><th className="p-3">#</th><th className="p-3">Ad name</th><th className="p-3">Ad set</th><th className="p-3">Status</th><th className="p-3">Ad ID</th><th /></tr></thead>
+            <thead><tr className="border-b border-slate-100 bg-slate-50/60 text-left text-[11px] font-medium uppercase tracking-wide text-slate-500"><th className="p-3">#</th><th className="p-3">Ad name</th><th className="p-3">Ad set</th><th className="p-3">Status</th><th className="p-3">Ad ID</th><th /></tr></thead>
             <tbody>
               {items.map((it) => (
                 <tr key={it.id} className="border-b border-slate-100 align-top">
@@ -97,6 +97,3 @@ function MetaPreview({ adId, onClose }: { adId: string | null; onClose: () => vo
     </Modal>
   );
 }
-const Stat = ({ label, value, tone }: { label: string; value: any; tone?: string }) => (
-  <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm"><p className="text-xs font-semibold text-slate-500">{label}</p><p className={cx("mt-1 text-xl font-bold", tone)}>{value}</p></div>
-);
