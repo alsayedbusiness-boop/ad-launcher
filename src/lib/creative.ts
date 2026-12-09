@@ -15,7 +15,6 @@ export const ENHANCEMENTS: { key: string; label: string }[] = [
   { key: "enhance_cta", label: "Enhance CTA" },
   { key: "description_automation", label: "Auto descriptions" },
   { key: "inline_comment", label: "Relevant comments" },
-  { key: "music", label: "Add music" },
   { key: "site_extensions", label: "Site links" },
   { key: "product_extensions", label: "Show products" },
   { key: "reveal_details_over_time", label: "Reveal details over time" },

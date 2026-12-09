@@ -1,6 +1,6 @@
 import { type NewAdSet, type NewCampaign, toMinor } from "./campaign-shared";
 import { env } from "./env";
-import { getSecret } from "./settings";
+import { getSecret, getSetting, setSetting } from "./settings";
 import * as mock from "./mock";
 
 // Thin wrapper around the Meta Marketing (Graph) API.
@@ -314,9 +314,34 @@ export async function videoThumbnail(videoId: string) {
 }
 
 // ---------- Creatives & ads ----------
+// Meta renames/retires Advantage+ creative feature keys now and then. When it rejects one,
+// drop it, remember it, and try again, so a launch never fails on a retired key.
+const DROPPED_KEY = "meta_dropped_features";
 export async function createCreative(adAccountId: string, spec: Record<string, any>) {
-  const r: any = await graph(`${act(adAccountId)}/adcreatives`, { method: "POST", params: spec });
-  return r.id as string;
+  const dropped: string[] = (await getSetting<string[]>(DROPPED_KEY).catch(() => null)) || [];
+  const features = () => spec.degrees_of_freedom_spec?.creative_features_spec as Record<string, any> | undefined;
+  const strip = (key: string) => {
+    const f = features();
+    if (!f) return;
+    delete f[key];
+    if (!Object.keys(f).length) delete spec.degrees_of_freedom_spec;
+  };
+  for (const k of dropped) strip(k);
+  for (let attempt = 0; attempt < 12; attempt++) {
+    try {
+      const r: any = await graph(`${act(adAccountId)}/adcreatives`, { method: "POST", params: spec });
+      return r.id as string;
+    } catch (e: any) {
+      const m = String(e?.message || "").match(/Param key '([^']+)' in degrees_of_freedom_spec/);
+      if (!m || !features()?.[m[1]]) throw e;
+      strip(m[1]);
+      if (!dropped.includes(m[1])) {
+        dropped.push(m[1]);
+        await setSetting(DROPPED_KEY, dropped).catch(() => {});
+      }
+    }
+  }
+  throw new MetaError("Meta kept rejecting creative enhancement settings. Turn off \"Send to Meta\" for enhancements and retry.");
 }
 
 export async function createAd(adAccountId: string, params: Record<string, any>) {
