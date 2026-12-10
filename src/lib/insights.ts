@@ -1,11 +1,11 @@
-import { act, graphAll } from "./meta";
+import { act, graph, graphAll } from "./meta";
 import { addRaw, derive, emptyRaw, type Raw } from "./metrics";
 
 export const DATE_PRESETS = ["today", "yesterday", "last_3d", "last_7d", "last_14d", "last_30d", "this_month", "last_month", "maximum"] as const;
 
 export type AdBase = {
   id: string; name: string; status: string; adset: string; campaign: string;
-  thumb?: string; image?: string; kind?: "video" | "image" | "mixed"; created?: string; ids?: string[];
+  thumb?: string; image?: string; video?: string; videoId?: string; kind?: "video" | "image" | "mixed"; created?: string; ids?: string[];
 };
 export type AdRow = AdBase & Raw & Record<string, any>;
 
@@ -63,22 +63,43 @@ export function rangeParams(r: { preset?: string; since?: string; until?: string
 
 export async function adReport(adAccountId: string, datePreset: string, resultAction = "purchase", range?: { since: string; until: string }): Promise<AdRow[]> {
   const ads = await graphAll(`${act(adAccountId)}/ads`, {
-    fields: `id,name,effective_status,created_time,adset{name},campaign{name},creative{thumbnail_url,image_url,video_id,object_type,asset_feed_spec{images,videos}},insights.${rangeParams(range || { preset: datePreset })}{${INS_FIELDS}}`,
+    fields: `id,name,effective_status,created_time,adset{name},campaign{name},creative{thumbnail_url,image_url,video_id,object_type,object_story_spec{video_data{video_id,image_url},link_data{picture}},asset_feed_spec{images{url,hash},videos{video_id,thumbnail_url}}},insights.${rangeParams(range || { preset: datePreset })}{${INS_FIELDS}}`,
     filtering: [{ field: "effective_status", operator: "IN", value: ["ACTIVE", "PAUSED", "ADSET_PAUSED", "CAMPAIGN_PAUSED"] }],
-    thumbnail_width: 480,
-    thumbnail_height: 480,
+    thumbnail_width: 1080,
+    thumbnail_height: 1080,
   }, 3000);
-  return ads
-    .filter((a: any) => a.insights?.data?.length)
-    .map((a: any) =>
-      rowFrom(
-        {
-          id: a.id, name: a.name, status: a.effective_status, adset: a.adset?.name || "", campaign: a.campaign?.name || "",
-          thumb: a.creative?.thumbnail_url, image: a.creative?.image_url, kind: kindOf(a.creative), created: a.created_time, ids: [a.id],
-        },
-        rawFrom(a.insights.data[0], resultAction),
-      ),
+  const live = ads.filter((a: any) => a.insights?.data?.length);
+  const vid = (cr: any) => cr?.video_id || cr?.object_story_spec?.video_data?.video_id || cr?.asset_feed_spec?.videos?.[0]?.video_id;
+  const media = await videoMedia([...new Set(live.map((a: any) => vid(a.creative)).filter(Boolean))] as string[]);
+  return live.map((a: any) => {
+    const cr = a.creative || {};
+    const v = vid(cr) ? media[vid(cr)] : undefined;
+    const image = cr.image_url || cr.asset_feed_spec?.images?.[0]?.url || cr.object_story_spec?.link_data?.picture;
+    return rowFrom(
+      {
+        id: a.id, name: a.name, status: a.effective_status, adset: a.adset?.name || "", campaign: a.campaign?.name || "",
+        thumb: v?.thumb || cr.object_story_spec?.video_data?.image_url || cr.thumbnail_url, image: v ? undefined : image,
+        video: v?.source, videoId: vid(cr), kind: kindOf(cr), created: a.created_time, ids: [a.id],
+      },
+      rawFrom(a.insights.data[0], resultAction),
     );
+  });
+}
+
+// Sharp cover image + playable file for each video (50 per request).
+async function videoMedia(ids: string[]) {
+  const out: Record<string, { thumb?: string; source?: string }> = {};
+  for (let i = 0; i < ids.length; i += 50) {
+    const chunk = ids.slice(i, i + 50);
+    const r: any = await graph("", { params: { ids: chunk.join(","), fields: "source,picture,thumbnails{uri,width,is_preferred}" } }).catch(() => ({}));
+    for (const id of chunk) {
+      const v = r?.[id];
+      if (!v) continue;
+      const th = (v.thumbnails?.data || []).sort((a: any, b: any) => (b.is_preferred ? 1 : 0) - (a.is_preferred ? 1 : 0) || (b.width || 0) - (a.width || 0))[0];
+      out[id] = { thumb: th?.uri || v.picture, source: v.source };
+    }
+  }
+  return out;
 }
 
 // Combine ads that share the same name (the same creative launched into several ad sets).
@@ -92,7 +113,7 @@ export function byCreative(rows: AdRow[]): (AdRow & { ads: number })[] {
       {
         id: top.id, name, status: list.some((r) => r.status === "ACTIVE") ? "ACTIVE" : top.status,
         adset: [...new Set(list.map((r) => r.adset))].join(", "), campaign: [...new Set(list.map((r) => r.campaign))].join(", "),
-        thumb: top.thumb, image: top.image, kind: top.kind, created: list.map((r) => r.created || "").sort()[0], ids: list.map((r) => r.id),
+        thumb: top.thumb, image: top.image, video: top.video, videoId: top.videoId, kind: top.kind, created: list.map((r) => r.created || "").sort()[0], ids: list.map((r) => r.id),
       },
       raw,
     );

@@ -82,6 +82,7 @@ export function graph(path: string, opts: { method?: string; params?: Record<str
     if (p === "me") return { id: "u1", name: "Demo Media Buyer" };
     if (p === "me/adaccounts") return ok(accounts);
     if (p === "me/businesses") return ok([]);
+    if (p === "" && params.ids) return Object.fromEntries(String(params.ids).split(",").map((v) => [v, { thumbnails: { data: [{ uri: `data:image/svg+xml,${encodeURIComponent("<svg xmlns='http://www.w3.org/2000/svg' width='600' height='600'><rect width='100%' height='100%' fill='#334155'/><circle cx='300' cy='300' r='60' fill='white'/></svg>")}`, width: 600, is_preferred: true }] } }]));
     if (p === "search") return ok([
       { key: "NL", type: "country", name: "Netherlands", country_code: "NL" },
       { key: "2711", type: "region", name: "Noord-Holland", region: "Noord-Holland", country_code: "NL" },
