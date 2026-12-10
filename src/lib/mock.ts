@@ -101,6 +101,17 @@ export function graph(path: string, opts: { method?: string; params?: Record<str
       ]);
     if (p.endsWith("/thumbnails")) return ok([{ uri: "https://placehold.co/600x600", is_preferred: true }]);
     if (p.endsWith("/previews")) return ok([{ body: '<div style="padding:24px;font-family:sans-serif">Meta preview (demo mode)</div>' }]);
+    if (p.endsWith("/insights")) {
+      const tr = typeof params.time_range === "string" ? JSON.parse(params.time_range) : params.time_range;
+      const out: any[] = [];
+      for (let d = new Date(tr.since + "T00:00:00Z"); d.toISOString().slice(0, 10) <= tr.until; d = new Date(d.getTime() + 86400000)) {
+        const day = d.getUTCDate();
+        const ins = insightsFor(day + (params.level === "ad" ? 3 : 0));
+        const f = params.level === "ad" ? 0.15 : 1;
+        out.push({ ...ins, spend: String(Number(ins.spend) * f), impressions: String(Math.round(Number(ins.impressions) * f)), date_start: d.toISOString().slice(0, 10) });
+      }
+      return ok(out);
+    }
     if (p.endsWith("/ads")) {
       return ok(
         Array.from({ length: 14 }, (_, i) => ({
@@ -108,7 +119,8 @@ export function graph(path: string, opts: { method?: string; params?: Record<str
           name: ["summer_hook", "reviews_static", "offer_20off", "founder_story", "unboxing_emma", "ugc_testimonial_v2", "problem_solution"][i % 7] + `_2026-12-0${(i % 8) + 1}_${i % 2 ? "video" : "image"}`,
           effective_status: i % 4 === 0 ? "PAUSED" : "ACTIVE",
           adset: adsets[i % 3],
-          creative: { id: `cr${i}`, thumbnail_url: "" },
+          created_time: `2026-12-0${(i % 8) + 1}T10:00:00+0000`,
+          creative: { id: `cr${i}`, thumbnail_url: `data:image/svg+xml,${encodeURIComponent(`<svg xmlns='http://www.w3.org/2000/svg' width='300' height='300'><rect width='100%' height='100%' fill='${colors[i % colors.length]}'/></svg>`)}`, ...(i % 2 ? { video_id: `v${i}` } : { object_type: "PHOTO" }) },
           insights: { data: [insightsFor(i)] },
         })),
       );

@@ -1,68 +1,82 @@
 import { act, graphAll } from "./meta";
+import { addRaw, derive, emptyRaw, type Raw } from "./metrics";
 
 export const DATE_PRESETS = ["today", "yesterday", "last_3d", "last_7d", "last_14d", "last_30d", "this_month", "last_month", "maximum"] as const;
 
-export type AdRow = {
-  id: string;
-  name: string;
-  status: string;
-  adset: string;
-  campaign: string;
-  thumb?: string;
-  spend: number;
-  impressions: number;
-  clicks: number;
-  results: number;
-  revenue: number;
-  videoViews: number;
-  thruplays: number;
-  ctr: number;
-  cpc: number;
-  cpm: number;
-  cpa: number;
-  roas: number;
-  hookRate: number;
-  holdRate: number;
+export type AdBase = {
+  id: string; name: string; status: string; adset: string; campaign: string;
+  thumb?: string; image?: string; kind?: "video" | "image" | "mixed"; created?: string; ids?: string[];
 };
+export type AdRow = AdBase & Raw & Record<string, any>;
+
+const INS_FIELDS = "spend,impressions,reach,clicks,inline_link_clicks,actions,action_values,video_thruplay_watched_actions,video_p25_watched_actions,video_p50_watched_actions,video_p75_watched_actions,video_p100_watched_actions";
 
 const num = (v: any) => (v === undefined || v === null || v === "" ? 0 : Number(v));
-const action = (list: any[] | undefined, type: string) =>
-  (list || []).filter((a) => a.action_type === type).reduce((s, a) => s + num(a.value), 0);
+const action = (list: any[] | undefined, ...types: string[]) =>
+  (list || []).filter((a) => types.includes(a.action_type)).reduce((s, a) => s + num(a.value), 0);
+// Meta reports some events under several names; take the first one that has data.
+const first = (list: any[] | undefined, types: string[]) => {
+  for (const t of types) { const v = action(list, t); if (v) return v; }
+  return 0;
+};
+const resultTypes = (ra: string) =>
+  ra === "purchase" ? ["purchase", "omni_purchase", "offsite_conversion.fb_pixel_purchase"]
+  : ra === "lead" ? ["lead", "onsite_conversion.lead_grouped", "offsite_conversion.fb_pixel_lead"]
+  : [ra];
 
-export function computeRow(base: { id: string; name: string; status: string; adset: string; campaign: string; thumb?: string }, ins: any, resultAction: string): AdRow {
-  const spend = num(ins?.spend), impressions = num(ins?.impressions), clicks = num(ins?.clicks);
-  const results = action(ins?.actions, resultAction);
-  const revenue = action(ins?.action_values, resultAction);
-  const videoViews = action(ins?.actions, "video_view");
-  const thruplays = action(ins?.video_thruplay_watched_actions, "video_view");
-  const div = (a: number, b: number) => (b ? a / b : 0);
+export function rawFrom(ins: any, resultAction: string): Raw {
+  const types = resultTypes(resultAction);
   return {
-    ...base, spend, impressions, clicks, results, revenue, videoViews, thruplays,
-    ctr: div(clicks, impressions) * 100,
-    cpc: div(spend, clicks),
-    cpm: div(spend, impressions) * 1000,
-    cpa: div(spend, results),
-    roas: div(revenue, spend),
-    hookRate: div(videoViews, impressions) * 100,
-    holdRate: div(thruplays, impressions) * 100,
+    spend: num(ins?.spend), impressions: num(ins?.impressions), reach: num(ins?.reach),
+    clicks: num(ins?.clicks), linkClicks: num(ins?.inline_link_clicks) || action(ins?.actions, "link_click"),
+    results: first(ins?.actions, types), revenue: first(ins?.action_values, types),
+    addToCart: first(ins?.actions, ["add_to_cart", "omni_add_to_cart", "offsite_conversion.fb_pixel_add_to_cart"]),
+    checkouts: first(ins?.actions, ["initiate_checkout", "omni_initiated_checkout", "offsite_conversion.fb_pixel_initiate_checkout"]),
+    landingViews: first(ins?.actions, ["landing_page_view", "omni_landing_page_view"]),
+    videoViews: action(ins?.actions, "video_view"),
+    thruplays: action(ins?.video_thruplay_watched_actions, "video_view"),
+    p25: action(ins?.video_p25_watched_actions, "video_view"),
+    p50: action(ins?.video_p50_watched_actions, "video_view"),
+    p75: action(ins?.video_p75_watched_actions, "video_view"),
+    p100: action(ins?.video_p100_watched_actions, "video_view"),
   };
 }
 
-export async function adReport(adAccountId: string, datePreset: string, resultAction = "purchase"): Promise<AdRow[]> {
-  const insFields = "spend,impressions,clicks,actions,action_values,video_thruplay_watched_actions";
+export function rowFrom(base: AdBase, raw: Raw): AdRow {
+  return { ...base, ...raw, ...derive(raw), raw } as AdRow;
+}
+
+// Kept for older callers: one row from a base and a Meta insights object.
+export function computeRow(base: AdBase, ins: any, resultAction: string): AdRow {
+  return rowFrom(base, rawFrom(ins, resultAction));
+}
+
+function kindOf(cr: any): AdBase["kind"] {
+  const v = !!(cr?.video_id || cr?.object_type === "VIDEO" || cr?.asset_feed_spec?.videos?.length);
+  const i = !!(cr?.image_hash || cr?.image_url || cr?.asset_feed_spec?.images?.length || cr?.object_type === "PHOTO" || cr?.object_type === "SHARE");
+  return v && cr?.asset_feed_spec?.images?.length ? "mixed" : v ? "video" : i ? "image" : undefined;
+}
+
+export function rangeParams(r: { preset?: string; since?: string; until?: string }) {
+  return r.since && r.until ? `time_range({"since":"${r.since}","until":"${r.until}"})` : `date_preset(${r.preset || "last_7d"})`;
+}
+
+export async function adReport(adAccountId: string, datePreset: string, resultAction = "purchase", range?: { since: string; until: string }): Promise<AdRow[]> {
   const ads = await graphAll(`${act(adAccountId)}/ads`, {
-    fields: `id,name,effective_status,adset{name},campaign{name},creative{thumbnail_url},insights.date_preset(${datePreset}){${insFields}}`,
+    fields: `id,name,effective_status,created_time,adset{name},campaign{name},creative{thumbnail_url,image_url,video_id,object_type,asset_feed_spec{images,videos}},insights.${rangeParams(range || { preset: datePreset })}{${INS_FIELDS}}`,
     filtering: [{ field: "effective_status", operator: "IN", value: ["ACTIVE", "PAUSED", "ADSET_PAUSED", "CAMPAIGN_PAUSED"] }],
-    thumbnail_width: 200,
-    thumbnail_height: 200,
+    thumbnail_width: 480,
+    thumbnail_height: 480,
   }, 3000);
   return ads
     .filter((a: any) => a.insights?.data?.length)
     .map((a: any) =>
-      computeRow(
-        { id: a.id, name: a.name, status: a.effective_status, adset: a.adset?.name || "", campaign: a.campaign?.name || a.adset?.campaign?.name || "", thumb: a.creative?.thumbnail_url },
-        a.insights.data[0],
-        resultAction,
+      rowFrom(
+        {
+          id: a.id, name: a.name, status: a.effective_status, adset: a.adset?.name || "", campaign: a.campaign?.name || "",
+          thumb: a.creative?.thumbnail_url, image: a.creative?.image_url, kind: kindOf(a.creative), created: a.created_time, ids: [a.id],
+        },
+        rawFrom(a.insights.data[0], resultAction),
       ),
     );
 }
@@ -72,17 +86,62 @@ export function byCreative(rows: AdRow[]): (AdRow & { ads: number })[] {
   const map = new Map<string, AdRow[]>();
   for (const r of rows) map.set(r.name, [...(map.get(r.name) || []), r]);
   return [...map.entries()].map(([name, list]) => {
-    const sum = (k: keyof AdRow) => list.reduce((s, r) => s + (r[k] as number), 0);
-    const agg = computeRow(
-      { id: list[0].id, name, status: list.some((r) => r.status === "ACTIVE") ? "ACTIVE" : list[0].status, adset: `${list.length} ad set(s)`, campaign: [...new Set(list.map((r) => r.campaign))].join(", "), thumb: list[0].thumb },
+    const raw = list.reduce((s, r) => addRaw(s, r.raw), emptyRaw());
+    const top = [...list].sort((a, b) => b.spend - a.spend)[0];
+    const row = rowFrom(
       {
-        spend: sum("spend"), impressions: sum("impressions"), clicks: sum("clicks"),
-        actions: [{ action_type: "x", value: sum("results") }, { action_type: "video_view", value: sum("videoViews") }],
-        action_values: [{ action_type: "x", value: sum("revenue") }],
-        video_thruplay_watched_actions: [{ action_type: "video_view", value: sum("thruplays") }],
+        id: top.id, name, status: list.some((r) => r.status === "ACTIVE") ? "ACTIVE" : top.status,
+        adset: [...new Set(list.map((r) => r.adset))].join(", "), campaign: [...new Set(list.map((r) => r.campaign))].join(", "),
+        thumb: top.thumb, image: top.image, kind: top.kind, created: list.map((r) => r.created || "").sort()[0], ids: list.map((r) => r.id),
       },
-      "x",
+      raw,
     );
-    return { ...agg, ads: list.length };
+    return { ...row, ads: list.length };
   });
 }
+
+// ---------- Time series ----------
+const iso = (d: Date) => d.toISOString().slice(0, 10);
+const addDays = (d: Date, n: number) => new Date(d.getTime() + n * 86400000);
+
+// Turn a preset into explicit dates, plus the period just before it (same length) for comparison.
+export function periods(preset: string, today = new Date()) {
+  const t = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate()));
+  let since: Date, until: Date;
+  const lastN = (n: number) => { until = addDays(t, -1); since = addDays(t, -n); };
+  switch (preset) {
+    case "today": since = until = t; break;
+    case "yesterday": since = until = addDays(t, -1); break;
+    case "last_3d": lastN(3); break;
+    case "last_14d": lastN(14); break;
+    case "last_30d": lastN(30); break;
+    case "this_month": since = new Date(Date.UTC(t.getUTCFullYear(), t.getUTCMonth(), 1)); until = t; break;
+    case "last_month": since = new Date(Date.UTC(t.getUTCFullYear(), t.getUTCMonth() - 1, 1)); until = new Date(Date.UTC(t.getUTCFullYear(), t.getUTCMonth(), 0)); break;
+    case "maximum": lastN(90); break;
+    default: lastN(7);
+  }
+  const days = Math.round((until!.getTime() - since!.getTime()) / 86400000) + 1;
+  const prevUntil = addDays(since!, -1), prevSince = addDays(prevUntil, -(days - 1));
+  return { cur: { since: iso(since!), until: iso(until!) }, prev: { since: iso(prevSince), until: iso(prevUntil) }, days };
+}
+
+export type DayRow = { date: string } & Raw;
+
+// Daily totals for an account, optionally only for some ads.
+export async function daily(adAccountId: string, range: { since: string; until: string }, resultAction: string, adIds?: string[]): Promise<DayRow[]> {
+  const params: Record<string, any> = {
+    fields: INS_FIELDS,
+    time_range: JSON.stringify(range),
+    time_increment: 1,
+    level: adIds?.length ? "ad" : "account",
+  };
+  if (adIds?.length) params.filtering = [{ field: "ad.id", operator: "IN", value: adIds }];
+  const list = await graphAll(`${act(adAccountId)}/insights`, params, 5000);
+  const byDay = new Map<string, Raw>();
+  for (const r of list) byDay.set(r.date_start, addRaw(byDay.get(r.date_start) || emptyRaw(), rawFrom(r, resultAction)));
+  const out: DayRow[] = [];
+  for (let d = new Date(range.since + "T00:00:00Z"); iso(d) <= range.until; d = addDays(d, 1)) out.push({ date: iso(d), ...(byDay.get(iso(d)) || emptyRaw()) });
+  return out;
+}
+
+export const sumDays = (rows: DayRow[]) => rows.reduce((s, r) => addRaw(s, r), emptyRaw());
