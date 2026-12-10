@@ -89,13 +89,49 @@ export async function prepareBatch(batchId: string) {
   });
   await log(batchId, `Launch started: ${rowsCount(cfg)} ads into ${cfg.adsets.length} ad set(s)`);
 }
+// Retry only the failed ads (all of them, or the ones picked). Ads that were created stay as they are;
+// the plan is not rebuilt, so nothing can be created twice.
+export async function retryItems(batchId: string, itemIds?: string[]) {
+  const batch = await db.get("batches", { id: batchId });
+  if (!batch) throw new Error("Batch not found");
+  if (batch.status === "launching") throw new Error("This batch is still running");
+  const cfg = batch.config as BatchConfig;
+  const items = (await db.list("batch_items", { eq: { batch_id: batchId } }))
+    .filter((i) => i.status === "error" && !i.ad_id && (!itemIds?.length || itemIds.includes(i.id)));
+  if (!items.length) throw new Error("No failed ads to retry");
+  const assets: Record<string, AssetState> = { ...(batch.assets || {}) };
+  const groups = new Map(cfg.groups.map((g) => [g.key, g]));
+  for (const it of items) {
+    const g = groups.get(parseItemKey(it.group_key).groupKey);
+    // Media that failed to upload is uploaded again.
+    for (const fid of g ? [...g.files.map((f) => f.id), ...(g.thumbnailFileId ? [g.thumbnailFileId] : [])] : []) {
+      const a = assets[fid];
+      if (a?.status === "error") assets[fid] = { kind: a.kind, name: a.name, size: a.size, status: "pending" };
+    }
+    await db.update("batch_items", { id: it.id }, { status: "pending", error: null, updated_at: new Date().toISOString() });
+  }
+  await db.update("batches", { id: batchId }, { status: "launching", assets, finished_at: null, updated_at: new Date().toISOString() });
+  await log(batchId, `Retry: ${items.map((i) => i.ad_name).join(", ")}`);
+}
+
 const rowsCount = (cfg: BatchConfig) => cfg.adsets.length * (cfg.groups.length + (cfg.posts?.length || 0));
+
+// Network hiccups (Drive, Meta or the database) are retried a few times before an upload counts as failed.
+const TRANSIENT = /fetch failed|ECONNRESET|ETIMEDOUT|EAI_AGAIN|socket hang up|network|timed? ?out|\b50[234]\b|temporarily unavailable|try again/i;
+async function withRetry<T>(fn: () => Promise<T>, tries = 3): Promise<T> {
+  for (let i = 1; ; i++) {
+    try { return await fn(); } catch (e: any) {
+      if (i >= tries || !TRANSIENT.test(String(e?.message || e))) throw e;
+      await new Promise((r) => setTimeout(r, 1500 * i));
+    }
+  }
+}
 
 async function advanceAsset(batchId: string, adAccountId: string, fileId: string, a: AssetState, deadline: number): Promise<AssetState> {
   try {
     if (a.kind === "image") {
-      const bytes = await drive.downloadRange(fileId);
-      const hash = await meta.uploadImage(adAccountId, a.name, bytes);
+      const bytes = await withRetry(() => drive.downloadRange(fileId));
+      const hash = await withRetry(() => meta.uploadImage(adAccountId, a.name, bytes));
       await log(batchId, `Image uploaded: ${a.name}`);
       return { ...a, status: "ready", hash };
     }
@@ -110,8 +146,8 @@ async function advanceAsset(batchId: string, adAccountId: string, fileId: string
       let start = a.offset || 0;
       let end = (a as any).end as number;
       while (start < end && start < (a.size || 0) && Date.now() < deadline) {
-        const chunk = await drive.downloadRange(fileId, start, end);
-        const r = await meta.videoUploadChunk(adAccountId, a.sessionId!, start, chunk);
+        const chunk = await withRetry(() => drive.downloadRange(fileId, start, end));
+        const r = await withRetry(() => meta.videoUploadChunk(adAccountId, a.sessionId!, start, chunk));
         start = Number(r.start_offset);
         end = Number(r.end_offset);
       }

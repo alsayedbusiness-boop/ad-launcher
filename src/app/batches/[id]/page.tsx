@@ -12,6 +12,13 @@ export default function BatchPage({ params }: { params: Promise<{ id: string }> 
   const [running, setRunning] = useState(false);
   const [preview, setPreview] = useState<string | null>(null);
   const toast = useToast();
+  const [retrying, setRetrying] = useState<string | null>(null);
+  // Retry failed ads only (one, or all of them); created ads are left alone.
+  const retry = async (itemIds?: string[]) => {
+    setRetrying(itemIds?.[0] || "all");
+    try { await api(`/api/batches/${id}/retry`, { method: "POST", body: { itemIds } }); reload(); }
+    catch (e: any) { toast(e.message, "err"); } finally { setRetrying(null); }
+  };
   const stop = useRef({ stop: false });
 
   // Resume a launch that is still in progress.
@@ -36,7 +43,7 @@ export default function BatchPage({ params }: { params: Promise<{ id: string }> 
         title={b.name}
         subtitle={<span className="flex items-center gap-2">{cfg.clientName} · <Badge tone={b.status}>{b.status}</Badge> · launched {fmtDate(b.launched_at)}{b.finished_at && ` · finished ${fmtDate(b.finished_at)}`}</span>}
         actions={<>
-          {errors.length > 0 && b.status !== "launching" && <Button onClick={async () => { try { await api(`/api/batches/${id}/launch`, { method: "POST" }); reload(); } catch (e: any) { toast(e.message, "err"); } }}><RotateCcw className="h-4 w-4" /> Retry {errors.length} failed</Button>}
+          {errors.length > 0 && b.status !== "launching" && <Button loading={retrying === "all"} onClick={() => retry()}><RotateCcw className="h-4 w-4" /> Retry {errors.length} failed</Button>}
           <Button onClick={async () => { const r = await api(`/api/batches/${id}/share`, { method: "POST" }); const url = `${location.origin}/share/${r.token}`; navigator.clipboard.writeText(url); toast("Client preview link copied"); }}><Link2 className="h-4 w-4" /> Share preview</Button>
           <Button onClick={async () => { const r = await api(`/api/batches/${id}/duplicate`, { method: "POST" }); location.href = `/launch?batch=${r.data.id}`; }}><Copy className="h-4 w-4" /> Reuse as draft</Button>
           <a href={adsManagerUrl(cfg.adAccountId, done.map((d) => d.ad_id))} target="_blank" rel="noreferrer"><Button variant="primary"><ExternalLink className="h-4 w-4" /> Open in Ads Manager</Button></a>
@@ -65,7 +72,10 @@ export default function BatchPage({ params }: { params: Promise<{ id: string }> 
                   <td className="p-3 text-slate-600">{it.adset_name}</td>
                   <td className="p-3">{it.status === "done" ? <span className="flex items-center gap-1 text-emerald-600"><CheckCircle2 className="h-4 w-4" /> Created</span> : it.status === "error" ? <span className="flex items-center gap-1 text-red-600"><XCircle className="h-4 w-4" /> Failed</span> : <span className="flex items-center gap-1 text-slate-500"><Loader2 className="h-4 w-4 animate-spin" /> Pending</span>}</td>
                   <td className="p-3 font-mono text-xs text-slate-600">{it.ad_id || "—"}</td>
-                  <td className="p-3 text-right">{it.ad_id && <Button size="sm" variant="ghost" onClick={() => setPreview(it.ad_id)}><Eye className="h-3.5 w-3.5" /> Preview</Button>}</td>
+                  <td className="p-3 text-right">
+                    {it.ad_id && <Button size="sm" variant="ghost" onClick={() => setPreview(it.ad_id)}><Eye className="h-3.5 w-3.5" /> Preview</Button>}
+                    {it.status === "error" && !it.ad_id && b.status !== "launching" && <Button size="sm" loading={retrying === it.id} disabled={!!retrying} onClick={() => retry([it.id])}><RotateCcw className="h-3.5 w-3.5" /> Retry</Button>}
+                  </td>
                 </tr>
               ))}
               {!items.length && <tr><td colSpan={6} className="p-6 text-center text-slate-500">Not launched yet.</td></tr>}
