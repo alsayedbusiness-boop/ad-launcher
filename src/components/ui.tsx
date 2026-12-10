@@ -5,6 +5,14 @@ import { createContext, useCallback, useContext, useEffect, useState } from "rea
 
 export const cx = clsx;
 
+// Remember a choice in this browser.
+export function useStored<T>(key: string, initial: T) {
+  const [v, setV] = useState<T>(initial);
+  useEffect(() => { try { const s = localStorage.getItem(key); if (s) setV(JSON.parse(s)); } catch {} }, [key]);
+  const set = (x: T) => { setV(x); try { localStorage.setItem(key, JSON.stringify(x)); } catch {} };
+  return [v, set] as const;
+}
+
 // ---------- fetch helper ----------
 export async function api<T = any>(url: string, init?: Omit<RequestInit, "body"> & { body?: any }): Promise<T> {
   const body = init?.body && typeof init.body !== "string" ? JSON.stringify(init.body) : init?.body;

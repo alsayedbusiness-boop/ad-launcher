@@ -1,19 +1,11 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
 import { ArrowDown, ArrowDownRight, ArrowUp, ArrowUpRight, BarChart3, Columns3, Image as ImageIcon, LayoutGrid, Settings2, Video } from "lucide-react";
-import { api, Badge, Button, Card, cx, Empty, ErrorBox, Input, Modal, PageHeader, Segmented, Select, Spinner, useApi } from "@/components/ui";
+import { api, Badge, Button, Card, cx, Empty, ErrorBox, Input, Modal, PageHeader, Segmented, Select, Spinner, useApi, useStored } from "@/components/ui";
 import { TrendChart } from "@/components/trend-chart";
 import { DEFAULT_COLUMNS, DEFAULT_TILES, fmtMetric, METRIC, METRIC_GROUPS, METRICS } from "@/lib/metrics";
 
 const PRESETS = [["today", "Today"], ["yesterday", "Yesterday"], ["last_3d", "Last 3 days"], ["last_7d", "Last 7 days"], ["last_14d", "Last 14 days"], ["last_30d", "Last 30 days"], ["this_month", "This month"], ["last_month", "Last month"], ["maximum", "Last 90 days"]];
-
-// Remember choices in this browser.
-function useStored<T>(key: string, initial: T) {
-  const [v, setV] = useState<T>(initial);
-  useEffect(() => { try { const s = localStorage.getItem(key); if (s) setV(JSON.parse(s)); } catch {} }, [key]);
-  const set = (x: T) => { setV(x); try { localStorage.setItem(key, JSON.stringify(x)); } catch {} };
-  return [v, set] as const;
-}
 
 type Row = Record<string, any> & { id: string; name: string; ids?: string[]; ads?: number };
 

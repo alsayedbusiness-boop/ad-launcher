@@ -99,3 +99,13 @@ npm install
 DEMO_MODE=1 npm run dev
 ```
 Open http://localhost:3000. Password: `demo`. Meta and Drive are simulated.
+
+## Creative analysis (Claude)
+
+The **Creative analysis** page and the **Pre-score** button in the launcher use Claude.
+
+1. Go to https://platform.claude.com → **API keys** → **Create key**.
+2. In Vercel → your project → **Settings → Environment Variables**, add `ANTHROPIC_API_KEY` with that key (never paste it anywhere else).
+3. **Redeploy**.
+
+Analyses, client notes and the playbook are stored per client in the `settings` table (key `analysis:<client id>`), so no extra SQL is needed.

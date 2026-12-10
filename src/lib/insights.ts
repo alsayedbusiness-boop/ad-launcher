@@ -166,3 +166,21 @@ export async function daily(adAccountId: string, range: { since: string; until: 
 }
 
 export const sumDays = (rows: DayRow[]) => rows.reduce((s, r) => addRaw(s, r), emptyRaw());
+
+// ---------- Creative context for analysis ----------
+// The ad's copy (all text variants) and, for videos, several frames Meta made across the video.
+export async function creativeContext(adId: string, videoId?: string) {
+  const ad: any = await graph(adId, { params: { fields: "creative{body,title,object_story_spec{link_data{message,name},video_data{message,title}},asset_feed_spec{bodies{text},titles{text}}}" } }).catch(() => ({}));
+  const cr = ad?.creative || {};
+  const uniq = (l: (string | undefined)[]) => [...new Set(l.map((s) => (s || "").trim()).filter(Boolean))];
+  const bodies = uniq([...(cr.asset_feed_spec?.bodies || []).map((b: any) => b.text), cr.body, cr.object_story_spec?.link_data?.message, cr.object_story_spec?.video_data?.message]);
+  const titles = uniq([...(cr.asset_feed_spec?.titles || []).map((b: any) => b.text), cr.title, cr.object_story_spec?.link_data?.name, cr.object_story_spec?.video_data?.title]);
+  let frames: string[] = [];
+  if (videoId) {
+    const v: any = await graph(videoId, { params: { fields: "thumbnails{uri,width,is_preferred}" } }).catch(() => ({}));
+    const list = (v?.thumbnails?.data || []) as { uri: string; width?: number; is_preferred?: boolean }[];
+    // Preferred (cover) first, then the rest in Meta's order; at most 6.
+    frames = uniq([...list.filter((t) => t.is_preferred), ...list.filter((t) => !t.is_preferred)].map((t) => t.uri)).slice(0, 6);
+  }
+  return { bodies, titles, frames };
+}

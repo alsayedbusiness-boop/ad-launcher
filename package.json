@@ -8,6 +8,7 @@
     "start": "next start"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.19.0",
     "@supabase/supabase-js": "^2.120.0",
     "clsx": "^2.1.1",
     "jose": "^6.3.1",

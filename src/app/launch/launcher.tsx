@@ -3,13 +3,14 @@ import { useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import {
-  CalendarClock, Eye, Megaphone, SlidersHorizontal, Type, FolderOpen, Grid3x3, Image as ImageIcon, Layers, Link2, Pencil, Plus, Rocket, Save, Scissors, Share2, Table2, Trash2, Video, X, MessagesSquare,
+  CalendarClock, Eye, Megaphone, SlidersHorizontal, Type, FolderOpen, Grid3x3, Image as ImageIcon, Layers, Link2, Pencil, Plus, Rocket, Save, Scissors, Share2, Table2, Trash2, Video, X, MessagesSquare, Sparkles,
 } from "lucide-react";
 import {
   api, Badge, Button, Card, cx, ErrorBox, Input, Label, Modal, Segmented, Select, Textarea, Toggle, useApi, useToast,
 } from "@/components/ui";
 import { DrivePicker, type DriveItem } from "@/components/drive-picker";
 import { PostsPicker } from "@/components/posts-picker";
+import { ScorePill, ScoreView, type ScoreResult } from "@/components/score";
 import { AdSetsPanel } from "@/components/adsets-panel";
 import { missingRatios, placementChecks } from "@/lib/placements";
 import { textVariants } from "@/lib/creative";
@@ -55,6 +56,8 @@ export function Launcher() {
   const [launching, setLaunching] = useState(false);
   const [saving, setSaving] = useState(false);
   const [err, setErr] = useState("");
+  const [scores, setScores] = useState<Record<string, ScoreResult | "busy">>({});
+  const [scoreOpen, setScoreOpen] = useState<string | null>(null);
 
   const clients = useApi<{ data: any[] }>("/api/clients");
   const client = clients.data?.data.find((c) => c.id === clientId);
@@ -116,6 +119,26 @@ export function Launcher() {
   const setOverride = (key: string, o: Override) => set({ overrides: { ...cfg.overrides, [key]: { ...cfg.overrides[key], ...o } } });
 
   const adsetsCount = Math.max(1, cfg.adsets.length);
+  // Pre-launch score from the client's creative memory (Creative analysis page).
+  const scoreGroup = async (g: CreativeGroup) => {
+    if (!clientId) return toast("Choose a client first", "err");
+    setScores((s) => ({ ...s, [g.key]: "busy" }));
+    const o = cfg.overrides[g.key] || {};
+    try {
+      const res = await api<ScoreResult>("/api/analysis/score", { method: "POST", body: {
+        client: clientId, name: g.baseName, fileIds: g.files.map((f) => f.id), isVideo: g.files.some((f) => f.mimeType.startsWith("video")),
+        bodies: o.bodies?.length ? o.bodies : cfg.copy.bodies, titles: o.titles?.length ? o.titles : cfg.copy.titles,
+      } });
+      setScores((s) => ({ ...s, [g.key]: res }));
+    } catch (e: any) {
+      toast(e.message, "err");
+      setScores((s) => { const n = { ...s }; delete n[g.key]; return n; });
+    }
+  };
+  const scoreAll = async () => {
+    const todo = cfg.groups.filter((g) => !scores[g.key]);
+    for (let i = 0; i < todo.length; i += 3) await Promise.all(todo.slice(i, i + 3).map(scoreGroup));
+  };
   const adsTotal = cfg.adsets.length * (cfg.groups.length + cfg.posts.length);
   const nameFor = (g: CreativeGroup, i: number) => {
     const kinds = new Set(g.files.map((f) => (f.mimeType.startsWith("video") ? "video" : "image")));
@@ -203,6 +226,7 @@ export function Launcher() {
           actions={<>
             <Toggle checked={cfg.autoGroup !== false} onChange={setAutoGroup} label={<span className="text-xs">Group placements</span>} />
             <Segmented value={view} onChange={setView} options={[{ value: "grid", label: <Grid3x3 className="h-3.5 w-3.5" /> }, { value: "table", label: <Table2 className="h-3.5 w-3.5" /> }]} />
+            <Button size="sm" onClick={scoreAll} disabled={!cfg.groups.length || !clientId} title="Score every creative against this client's winners and losers"><Sparkles className="h-3.5 w-3.5" /> Pre-score</Button>
             <Button size="sm" onClick={() => setPostsOpen(true)} disabled={!cfg.pageId}><MessagesSquare className="h-3.5 w-3.5" /> Existing posts</Button>
             <Button size="sm" variant="primary" onClick={() => setPicker(true)}><Plus className="h-3.5 w-3.5" /> Add from Drive</Button>
           </>}
@@ -241,6 +265,11 @@ export function Launcher() {
                       {g.thumbnailFileId && <p className="text-[10px] text-emerald-600">Custom thumbnail set</p>}
                       <PlacementChips ratios={g.files.map((f) => f.ratio)} />
                       {g.files.length > 1 && <p className="pt-1 text-[10px] text-slate-500">1 ad · {g.files.length} sizes{textVariants(cfg, g) > 1 ? ` · ${textVariants(cfg, g)} texts` : ""}</p>}
+                      <div className="pt-1">
+                        {scores[g.key] === "busy" ? <span className="text-[11px] text-slate-500">Scoring…</span>
+                          : scores[g.key] ? <ScorePill s={scores[g.key] as ScoreResult} onClick={() => setScoreOpen(g.key)} />
+                            : <button onClick={() => scoreGroup(g)} disabled={!clientId} className="inline-flex items-center gap-1 text-[11px] font-medium text-brand-600 hover:underline disabled:text-slate-400"><Sparkles className="h-3 w-3" /> Pre-score</button>}
+                      </div>
                     </div>
                   </div>
                 ))}
@@ -274,6 +303,12 @@ export function Launcher() {
       </div>
 
       <DrivePicker open={picker} onClose={() => setPicker(false)} onPick={addFiles} startFolder={client?.drive_folder_id ? { id: client.drive_folder_id, name: client.drive_folder_name } : null} />
+      <Modal open={!!scoreOpen && typeof scores[scoreOpen] === "object"} onClose={() => setScoreOpen(null)} wide
+        title={`Pre-launch score · ${cfg.groups.find((g) => g.key === scoreOpen)?.baseName || ""}`}
+        footer={<><Button onClick={() => { const g = cfg.groups.find((x) => x.key === scoreOpen); if (g) scoreGroup(g); setScoreOpen(null); }}>Score again</Button><Button variant="primary" onClick={() => setScoreOpen(null)}>Close</Button></>}>
+        {scoreOpen && typeof scores[scoreOpen] === "object" && <ScoreView s={scores[scoreOpen] as ScoreResult} />}
+        <p className="mt-4 text-xs text-slate-500">Based on this client&apos;s analysed winners and losers. <Link href="/analysis" className="text-brand-600 hover:underline">Open creative analysis</Link></p>
+      </Modal>
       <DrivePicker open={!!thumbFor} single imagesOnly onClose={() => setThumbFor(null)} startFolder={client?.drive_folder_id ? { id: client.drive_folder_id, name: client.drive_folder_name } : null}
         onPick={(f) => { set({ groups: cfg.groups.map((g) => (g.key === thumbFor ? { ...g, thumbnailFileId: f[0].id } : g)) }); toast("Thumbnail set"); }} />
       <PostsPicker open={postsOpen} onClose={() => setPostsOpen(false)} pageId={cfg.pageId} onPick={(posts) => set({ posts: [...cfg.posts, ...posts.filter((p) => !cfg.posts.some((x) => x.objectStoryId === p.objectStoryId))] })} />

@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
-import { BarChart3, Bolt, FolderKanban, LayoutDashboard, LogOut, Menu, Rocket, Settings, Type, Users, X } from "lucide-react";
+import { BarChart3, Bolt, FolderKanban, LayoutDashboard, LogOut, Menu, Rocket, Settings, Type, Users, X, Brain } from "lucide-react";
 import { cx, ToastProvider, api } from "./ui";
 
 const SECTIONS = [
@@ -13,6 +13,7 @@ const SECTIONS = [
   ] },
   { label: "Optimize", items: [
     { href: "/reports", label: "Reports", icon: BarChart3 },
+    { href: "/analysis", label: "Creative analysis", icon: Brain },
     { href: "/automations", label: "Automations", icon: Bolt },
   ] },
   { label: "Workspace", items: [
