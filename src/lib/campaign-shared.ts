@@ -33,12 +33,31 @@ export type NewCampaign = {
   specialCategory?: string;
 };
 
+export type GeoLocation = { key: string; type: string; name: string; region?: string; country?: string; radius?: number };
+
+// Meta's geo_locations from a list of picked locations.
+export function geoLocations(locs: GeoLocation[]) {
+  const g: Record<string, any[]> = {};
+  const add = (k: string, v: any) => { (g[k] ||= []).push(v); };
+  for (const l of locs) {
+    if (l.type === "country") add("countries", l.key);
+    else if (l.type === "region") add("regions", { key: l.key });
+    else if (l.type === "city") add("cities", { key: l.key, ...(l.radius ? { radius: l.radius, distance_unit: "kilometer" } : {}) });
+    else if (l.type === "zip") add("zips", { key: l.key });
+    else if (l.type === "geo_market") add("geo_markets", { key: l.key });
+    else if (l.type === "subcity" || l.type === "neighborhood") add(l.type === "subcity" ? "subcities" : "neighborhoods", { key: l.key });
+  }
+  return g;
+}
+
 export type NewAdSet = {
   name: string;
   dailyBudget?: number; // only when the campaign does NOT use campaign budget
   pixelId?: string;
   event?: string;
   countries: string[];
+  // Countries, regions (provinces/states), cities, postcodes, like Ads Manager's Locations.
+  locations?: GeoLocation[];
   ageMin: number;
   ageMax: number;
   gender: "all" | "men" | "women";

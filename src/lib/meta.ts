@@ -1,4 +1,4 @@
-import { type NewAdSet, type NewCampaign, toMinor } from "./campaign-shared";
+import { geoLocations, type NewAdSet, type NewCampaign, toMinor } from "./campaign-shared";
 import { env } from "./env";
 import { getSecret, getSetting, setSetting } from "./settings";
 import * as mock from "./mock";
@@ -216,6 +216,14 @@ export async function copyCampaign(campaignId: string, newName: string) {
 
 
 // ---------- Create campaigns and ad sets ----------
+// Location search, like the Locations box in Ads Manager.
+export async function searchLocations(q: string) {
+  const r: any = await graph("search", {
+    params: { type: "adgeolocation", q, location_types: JSON.stringify(["country", "region", "city", "zip", "geo_market"]), limit: 12 },
+  });
+  return (r.data || []).map((x: any) => ({ key: String(x.key), type: x.type, name: x.name, region: x.region, country: x.country_code || x.country_name }));
+}
+
 export async function createCampaign(adAccountId: string, c: NewCampaign, currency?: string) {
   if (c.cbo && !(c.dailyBudget! > 0)) throw new MetaError("Enter a daily campaign budget");
   const r: any = await graph(`${act(adAccountId)}/campaigns`, {
@@ -260,9 +268,10 @@ export async function createAdSet(
     if (opts.pageId) promoted_object = { page_id: opts.pageId };
   }
   if (!campaign.cbo && !(a.dailyBudget! > 0)) throw new MetaError("Enter a daily ad set budget");
-  if (!a.countries.length) throw new MetaError("Add at least one country");
+  const geo = a.locations?.length ? geoLocations(a.locations) : { countries: a.countries };
+  if (!Object.keys(geo).length || (!a.locations?.length && !a.countries.length)) throw new MetaError("Add at least one location");
   const targeting: any = {
-    geo_locations: { countries: a.countries },
+    geo_locations: geo,
     age_min: a.ageMin,
     // Advantage+ audience requires age_max 65 (it is only a suggestion then).
     age_max: a.advantageAudience ? 65 : a.ageMax,

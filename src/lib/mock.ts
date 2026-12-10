@@ -82,6 +82,11 @@ export function graph(path: string, opts: { method?: string; params?: Record<str
     if (p === "me") return { id: "u1", name: "Demo Media Buyer" };
     if (p === "me/adaccounts") return ok(accounts);
     if (p === "me/businesses") return ok([]);
+    if (p === "search") return ok([
+      { key: "NL", type: "country", name: "Netherlands", country_code: "NL" },
+      { key: "2711", type: "region", name: "Noord-Holland", region: "Noord-Holland", country_code: "NL" },
+      { key: "1641839", type: "city", name: "Amsterdam", region: "Noord-Holland", country_code: "NL" },
+    ].filter((x) => x.name.toLowerCase().includes(String(params.q || "").toLowerCase())));
     if (p.endsWith("/promote_pages") || p === "me/accounts") return ok(pages);
     if (p.endsWith("/page_backed_instagram_accounts")) return ok([]);
     if (p.endsWith("/instagram_accounts")) return ok([{ id: "ig1", username: "acme.skin" }, { id: "ig9", username: "acme.outlet" }]);

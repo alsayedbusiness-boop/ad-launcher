@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Copy, Plus, RefreshCw, Search, Target } from "lucide-react";
 import { api, Badge, Button, Card, cx, ErrorBox, Input, Label, Modal, Segmented, Select, Spinner, Toggle, useApi, useToast } from "./ui";
-import { CONVERSION_EVENTS, OBJECTIVES, SPECIAL_CATEGORIES, type NewAdSet } from "@/lib/campaign-shared";
+import { CONVERSION_EVENTS, OBJECTIVES, SPECIAL_CATEGORIES, type GeoLocation, type NewAdSet } from "@/lib/campaign-shared";
 
 export type AdSetRef = { id: string; name: string; campaignName?: string };
 
@@ -150,7 +150,7 @@ function CreateAdSet({ open, onClose, account, ctx, onDone }: { open: boolean; o
   const [mode, setMode] = useState<"new" | "existing">("new");
   const [campId, setCampId] = useState("");
   const [camp, setCamp] = useState({ name: "", objective: "OUTCOME_SALES" as string, cbo: false, dailyBudget: "", specialCategory: "" });
-  const [as, setAs] = useState({ name: "", dailyBudget: "", pixelId: "", event: "PURCHASE", countries: "NL", ageMin: 18, ageMax: 65, gender: "all" as NewAdSet["gender"], advantageAudience: true, startTime: "", active: false });
+  const [as, setAs] = useState({ name: "", dailyBudget: "", pixelId: "", event: "PURCHASE", countries: "NL", locations: [{ key: "NL", type: "country", name: "Netherlands", country: "NL" }] as GeoLocation[], ageMin: 18, ageMax: 65, gender: "all" as NewAdSet["gender"], advantageAudience: true, startTime: "", active: false });
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const toast = useToast();
@@ -167,7 +167,7 @@ function CreateAdSet({ open, onClose, account, ctx, onDone }: { open: boolean; o
   useEffect(() => {
     if (!open) return;
     setCamp((c) => (c.name ? c : { ...c, name: `${prefix}Sales_${today()}` }));
-    setAs((a) => (a.name ? a : { ...a, name: `Broad_${a.countries}_${today()}` }));
+    setAs((a) => (a.name ? a : { ...a, name: `Broad_${a.locations.map((l) => (l.type === "country" ? l.key : l.name)).join("-") || "NL"}_${today()}` }));
   }, [open, prefix]);
 
   const submit = async () => {
@@ -177,7 +177,8 @@ function CreateAdSet({ open, onClose, account, ctx, onDone }: { open: boolean; o
         ...as,
         pixelId: needsPixel ? pixelId : undefined,
         event: as.event,
-        countries: as.countries.split(/[\s,]+/).map((c) => c.trim().toUpperCase()).filter(Boolean),
+        countries: as.locations.filter((l) => l.type === "country").map((l) => l.key),
+        locations: as.locations,
         dailyBudget: cbo ? undefined : Number(as.dailyBudget.replace(",", ".")),
         startTime: as.startTime ? new Date(as.startTime).toISOString() : undefined,
       };
@@ -241,7 +242,7 @@ function CreateAdSet({ open, onClose, account, ctx, onDone }: { open: boolean; o
             <div><Label>Conversion event</Label>
               <Select value={as.event} onChange={(e) => setAs({ ...as, event: e.target.value })}>{CONVERSION_EVENTS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}</Select></div>
           </>}
-          <div><Label hint="country codes, e.g. NL, BE, DE">Countries</Label><Input value={as.countries} onChange={(e) => setAs({ ...as, countries: e.target.value })} /></div>
+          <div className="sm:col-span-2"><Label hint="countries, provinces, cities, postcodes">Locations</Label><LocationPicker value={as.locations} onChange={(locations) => setAs({ ...as, locations })} /></div>
           <div><Label>Gender</Label><Segmented value={as.gender} onChange={(v) => setAs({ ...as, gender: v })} options={[{ value: "all", label: "All" }, { value: "women", label: "Women" }, { value: "men", label: "Men" }]} /></div>
           <div><Label>Age</Label>
             <div className="flex items-center gap-2">
@@ -257,5 +258,52 @@ function CreateAdSet({ open, onClose, account, ctx, onDone }: { open: boolean; o
       </section>
       <div className="mt-3"><ErrorBox>{err}</ErrorBox></div>
     </Modal>
+  );
+}
+
+
+// Search Meta's locations (country, region/province, city, postcode) and pick several, like Ads Manager.
+function LocationPicker({ value, onChange }: { value: GeoLocation[]; onChange: (v: GeoLocation[]) => void }) {
+  const [q, setQ] = useState("");
+  const [debounced, setDebounced] = useState("");
+  useEffect(() => { const t = setTimeout(() => setDebounced(q.trim()), 300); return () => clearTimeout(t); }, [q]);
+  const res = useApi<{ data: GeoLocation[] }>(debounced.length >= 2 ? `/api/meta/locations?q=${encodeURIComponent(debounced)}` : null, [debounced]);
+  const TYPE: Record<string, string> = { country: "Country", region: "Region", city: "City", zip: "Postcode", geo_market: "Market" };
+  const add = (l: GeoLocation) => { if (!value.some((v) => v.key === l.key && v.type === l.type)) onChange([...value, l.type === "city" ? { ...l, radius: 0 } : l]); setQ(""); setDebounced(""); };
+  return (
+    <div className="space-y-2">
+      {!!value.length && (
+        <div className="flex flex-wrap gap-1.5">
+          {value.map((l) => (
+            <span key={l.type + l.key} className="inline-flex items-center gap-1.5 rounded-lg bg-brand-50 px-2 py-1 text-xs text-brand-800 ring-1 ring-brand-100">
+              <span className="text-[10px] uppercase text-brand-500">{TYPE[l.type] || l.type}</span>
+              {l.name}{l.type !== "country" && l.country ? `, ${l.country}` : ""}
+              {l.type === "city" && (
+                <select className="rounded bg-white px-1 text-[11px] ring-1 ring-brand-100" value={l.radius || 0} onChange={(e) => onChange(value.map((v) => (v === l ? { ...v, radius: Number(e.target.value) || undefined } : v)))}>
+                  {[0, 10, 17, 25, 40, 50, 80].map((r) => <option key={r} value={r}>{r ? `+${r} km` : "city only"}</option>)}
+                </select>
+              )}
+              <button type="button" className="text-brand-400 hover:text-brand-800" onClick={() => onChange(value.filter((v) => v !== l))}>×</button>
+            </span>
+          ))}
+        </div>
+      )}
+      <div className="relative">
+        <Input placeholder="Search a country, province or city, e.g. Noord-Holland, Amsterdam" value={q} onChange={(e) => setQ(e.target.value)} />
+        {debounced.length >= 2 && (
+          <div className="absolute z-20 mt-1 max-h-64 w-full overflow-auto rounded-xl bg-white p-1 shadow-lg ring-1 ring-slate-200">
+            {res.loading && <p className="p-2 text-xs text-slate-400">Searching…</p>}
+            {res.error && <p className="p-2 text-xs text-red-600">{res.error}</p>}
+            {!res.loading && !res.error && !res.data?.data.length && <p className="p-2 text-xs text-slate-400">No locations found</p>}
+            {res.data?.data.map((l) => (
+              <button key={l.type + l.key} type="button" onClick={() => add(l)} className="flex w-full items-center justify-between rounded-lg px-2 py-1.5 text-left text-sm hover:bg-slate-50">
+                <span>{l.name}<span className="text-slate-400">{[l.type !== "region" ? l.region : "", l.type !== "country" ? l.country : ""].filter(Boolean).map((x) => `, ${x}`).join("")}</span></span>
+                <span className="text-[10px] uppercase text-slate-400">{TYPE[l.type] || l.type}</span>
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
   );
 }
