@@ -28,7 +28,8 @@ export function ratioFrom(name: string, w?: number, h?: number): Ratio {
 }
 
 export function baseName(name: string) {
-  const b = name.replace(/\.[^.]+$/, "").replace(TAG_ALL, "$1").replace(/[_\-\s.()\[\]]{2,}/g, (x) => x[0]).replace(/^[_\-\s.]+|[_\-\s.]+$/g, "");
+  // "file (1).png", "file copy.png", "file-2.png" from downloads/duplicates count as the same creative.
+  const b = name.replace(/\.[^.]+$/, "").replace(/(\s*\(\d+\)|\s+(copy|kopie)(\s*\d+)?)+$/i, "").replace(TAG_ALL, "$1").replace(/[_\-\s.()\[\]]{2,}/g, (x) => x[0]).replace(/^[_\-\s.]+|[_\-\s.]+$/g, "");
   return b || name;
 }
 
