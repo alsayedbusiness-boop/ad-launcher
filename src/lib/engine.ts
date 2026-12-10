@@ -239,19 +239,14 @@ export async function stepBatch(batchId: string, budgetMs = 40_000): Promise<Pro
             }
             if (!creativeId) throw last;
           } catch (e: any) {
-            // Meta refused several texts together with size-specific media: one ad per text instead.
+            // Meta refused several texts together with size-specific media. Never make extra ads:
+            // make this ONE ad with all sizes and the first text/headline, and say which texts to add by hand.
             if (!ASSET_COUNT.test(e.message) || n < 2) throw e;
             await log(batchId, `Meta: ${e.message}`, "warn");
-            await log(batchId, `Meta does not allow ${n} texts with several sizes in one ad for ${it.ad_name}: making one ad per text`, "warn");
-            for (let v = 0; v < n; v++) {
-              const name = `${it.ad_name}_v${v + 1}`;
-              const cid = await meta.createCreative(cfg.adAccountId, buildCreativeSpec(cfg, g!, assets, name, urlTags, v));
-              const adId = await launchAd(cfg, { name, adset_id: it.adset_id, creative: { creative_id: cid } });
-              const row = { status: "done", ad_id: adId, creative_id: cid, ad_name: name, group_key: variantKey(g!.key, v), error: null, updated_at: new Date().toISOString() };
-              if (v === 0) await db.update("batch_items", { id: it.id }, row);
-              else await db.insert("batch_items", [{ ...row, batch_id: batchId, adset_id: it.adset_id, adset_name: it.adset_name, idx: 100000 + (it.idx ?? 0) * 10 + v }]);
-              await log(batchId, `Ad created: ${name} → ${it.adset_name}`);
-            }
+            const cid = await meta.createCreative(cfg.adAccountId, buildCreativeSpec(cfg, g!, assets, it.ad_name, urlTags, 0));
+            const adId = await launchAd(cfg, { name: it.ad_name, adset_id: it.adset_id, creative: { creative_id: cid } });
+            await db.update("batch_items", { id: it.id }, { status: "done", ad_id: adId, creative_id: cid, error: null, updated_at: new Date().toISOString() });
+            await log(batchId, `Ad created: ${it.ad_name} → ${it.adset_name} with all sizes but only text 1 and headline 1: Meta refused ${n} texts here. Add the others in Ads Manager (Add text option / Add headline option).`, "warn");
             continue;
           }
           await db.update("batch_items", { id: it.id }, { creative_id: creativeId });
