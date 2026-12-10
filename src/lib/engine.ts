@@ -221,15 +221,16 @@ export async function stepBatch(batchId: string, budgetMs = 40_000): Promise<Pro
           const n = g && variant === undefined && g.files.length > 1 ? textVariants(cfg, g) : 1;
           try {
             // Several ways to put all texts + all sizes in one ad; Meta accepts different ones per account/version.
-            const layouts: [boolean, boolean][] = n < 2 ? [[false, false]] : [[false, true], [true, true], [false, false], [true, false]];
-            const okLayout = (await getSetting<number>("creative_layout").catch(() => null)) ?? 0;
+            // (Layouts that also send link_data are left out: Meta accepts them, but Ads Manager then shows the ad without media.)
+            const layouts: [boolean, boolean][] = n < 2 ? [[false, false]] : [[false, false], [true, false]];
+            const okLayout = (await getSetting<number>("creative_layout_v2").catch(() => null)) ?? 0;
             const order = [layouts[okLayout] || layouts[0], ...layouts.filter((l, i) => i !== okLayout)];
             let last: any;
             for (const [li, [linkLabels, linkData]] of order.entries()) {
               try {
                 creativeId = await meta.createCreative(cfg.adAccountId, li === 0 && n < 2 ? spec : buildCreativeSpec(cfg, g!, assets, it.ad_name, urlTags, undefined, "flex", linkLabels, linkData));
                 const idx = layouts.findIndex((l) => l[0] === linkLabels && l[1] === linkData);
-                if (n >= 2 && idx !== okLayout) await setSetting("creative_layout", idx).catch(() => {});
+                if (n >= 2 && idx !== okLayout) await setSetting("creative_layout_v2", idx).catch(() => {});
                 break;
               } catch (e: any) {
                 last = e;
