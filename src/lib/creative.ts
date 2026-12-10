@@ -110,6 +110,9 @@ export function buildCreativeSpec(
   // "flex": placement media rules + several text options in one ad (what Ads Manager does).
   mode: "placement" | "flex" = "flex",
   linkLabels = false,
+  // Also give the link (and first text) in object_story_spec.link_data, which some
+  // multi-text layouts require ("The link field is required").
+  linkData = false,
 ): Record<string, any> {
   const ov = cfg.overrides?.[group.key];
   const c = effectiveCopy(cfg, ov);
@@ -214,7 +217,18 @@ export function buildCreativeSpec(
     const rules: any[] = groups.map(([pos, i]) => ({ customization_spec: toSpec(pos), ...lbl(i) }));
     spec.asset_customization_rules = rules.map((r, i) => ({ ...r, ...(linkLabels ? { link_url_label: { name: "link" } } : {}), priority: i + 1 }));
   }
-  return { ...common, object_story_spec: identity(cfg), asset_feed_spec: spec };
+  const story: Record<string, any> = { ...identity(cfg) };
+  if (linkData) {
+    story.link_data = {
+      link: c.link,
+      message: c.bodies[0],
+      ...(c.titles[0] ? { name: c.titles[0] } : {}),
+      ...(c.descriptions[0] ? { description: c.descriptions[0] } : {}),
+      ...(cfg.copy.displayLink ? { caption: cfg.copy.displayLink } : {}),
+      ...(cta ? { call_to_action: cta } : {}),
+    };
+  }
+  return { ...common, object_story_spec: story, asset_feed_spec: spec };
 }
 
 // Creative for an existing post (keeps likes, comments & shares).

@@ -1,5 +1,6 @@
 import { db } from "./db";
 import * as meta from "./meta";
+import { getSetting, setSetting } from "./settings";
 import * as drive from "./drive";
 import { applyTemplate, applyUtm, today } from "./naming";
 import { buildCreativeSpec, buildPostCreativeSpec, parseItemKey, textVariants, variantKey } from "./creative";
@@ -219,14 +220,24 @@ export async function stepBatch(batchId: string, budgetMs = 40_000): Promise<Pro
         if (!creativeId) {
           const n = g && variant === undefined && g.files.length > 1 ? textVariants(cfg, g) : 1;
           try {
-            try {
-              creativeId = await meta.createCreative(cfg.adAccountId, spec);
-            } catch (e: any) {
-              // Second way of putting several texts + sizes in one ad: label the link in every rule.
-              if (!ASSET_COUNT.test(e.message) || n < 2) throw e;
-              await log(batchId, `Meta refused the first layout for ${it.ad_name} (${e.message}); trying again`, "warn");
-              creativeId = await meta.createCreative(cfg.adAccountId, buildCreativeSpec(cfg, g!, assets, it.ad_name, urlTags, undefined, "flex", true));
+            // Several ways to put all texts + all sizes in one ad; Meta accepts different ones per account/version.
+            const layouts: [boolean, boolean][] = n < 2 ? [[false, false]] : [[false, true], [true, true], [false, false], [true, false]];
+            const okLayout = (await getSetting<number>("creative_layout").catch(() => null)) ?? 0;
+            const order = [layouts[okLayout] || layouts[0], ...layouts.filter((l, i) => i !== okLayout)];
+            let last: any;
+            for (const [li, [linkLabels, linkData]] of order.entries()) {
+              try {
+                creativeId = await meta.createCreative(cfg.adAccountId, li === 0 && n < 2 ? spec : buildCreativeSpec(cfg, g!, assets, it.ad_name, urlTags, undefined, "flex", linkLabels, linkData));
+                const idx = layouts.findIndex((l) => l[0] === linkLabels && l[1] === linkData);
+                if (n >= 2 && idx !== okLayout) await setSetting("creative_layout", idx).catch(() => {});
+                break;
+              } catch (e: any) {
+                last = e;
+                if (!ASSET_COUNT.test(e.message) || n < 2) throw e;
+                await log(batchId, `Layout ${li + 1}/${order.length} refused for ${it.ad_name}: ${e.message}`, "warn");
+              }
             }
+            if (!creativeId) throw last;
           } catch (e: any) {
             // Meta refused several texts together with size-specific media: one ad per text instead.
             if (!ASSET_COUNT.test(e.message) || n < 2) throw e;
