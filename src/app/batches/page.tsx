@@ -17,11 +17,11 @@ export default function Batches() {
       <Card pad={false}>
         {error ? <ErrorBox>{error}</ErrorBox> : loading ? <div className="p-6"><Spinner /></div> : !data?.data.length ? <Empty icon={<Files size={32} />} title={client ? "No batches for this client" : "No batches yet"}>Save a draft from New launch to see it here.</Empty> : (
           <table className="batch-table w-full text-sm">
-            <thead><tr className="border-b border-slate-100 bg-slate-50/60 text-left text-xs font-medium uppercase tracking-wide text-slate-500"><th className="p-3">Batch</th><th className="p-3">Client</th><th className="p-3">Status</th><th className="p-3">Ads</th><th className="p-3">Created</th><th className="p-3">Scheduled / live</th><th /></tr></thead>
+            <thead><tr className="border-b border-slate-200 bg-slate-50 text-left text-[0.8125rem] text-slate-600"><th className="p-3">Batch</th><th className="p-3">Client</th><th className="p-3">Status</th><th className="p-3">Ads</th><th className="p-3">Created</th><th className="p-3">Scheduled / live</th><th /></tr></thead>
             <tbody>
               {data.data.map((b) => (
                 <tr key={b.id} className="border-b border-slate-100 transition hover:bg-slate-50/70">
-                  <td className="p-3"><Link className="inline-block py-1 font-semibold hover:text-brand-600" href={["draft", "scheduled"].includes(b.status) ? `/launch?batch=${b.id}` : `/batches/${b.id}`}>{b.name}</Link></td>
+                  <td className="p-3"><Link className="inline-block py-1 font-[550] hover:text-brand-600" href={["draft", "scheduled"].includes(b.status) ? `/launch?batch=${b.id}` : `/batches/${b.id}`}>{b.name}</Link></td>
                   <td data-label="Client" className="p-3 text-slate-600">{b.config?.clientName || "No client"}</td>
                   <td data-label="Status" className="p-3"><Badge tone={b.status}>{b.status}</Badge></td>
                   <td data-label="Ads" className="p-3 text-slate-600">{b.counts.done}/{b.counts.total}{b.counts.errors ? <span className="text-red-600"> · {b.counts.errors} failed</span> : null}</td>

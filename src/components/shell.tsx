@@ -25,8 +25,8 @@ const groups = [
 
 export function Logo() {
   return (
-    <span className="inline-flex items-center gap-2.5 text-lg font-bold tracking-[-0.045em] text-ink">
-      <svg viewBox="0 0 34 32" width="32" height="32" className="text-brand-600" fill="currentColor" aria-hidden="true">
+    <span className="inline-flex items-center gap-2.5 text-[1.0625rem] font-[680] tracking-[-0.04em] text-ink">
+      <svg viewBox="0 0 34 32" width="28" height="28" className="text-brand-600" fill="currentColor" aria-hidden="true">
         <path d="M0 29 13 3h8L8 29zm12 0 11-22 4 8-7 14zm12 0 5-10 5 10z" />
       </svg>
       Ad Launcher
@@ -34,7 +34,7 @@ export function Logo() {
   );
 }
 
-const utility = "flex min-h-11 w-full items-center gap-3 rounded-lg px-3 text-sm font-medium text-slate-600 hover:bg-slate-100 hover:text-ink";
+const utility = "flex min-h-11 w-full items-center gap-2.5 rounded-lg px-3 text-sm font-medium text-slate-600 hover:bg-slate-100 hover:text-ink lg:min-h-9 pointer-coarse:min-h-11";
 export function ThemeSwitch({ compact = false }: { compact?: boolean }) {
   const [dark, setDark] = useState(false);
   useEffect(() => {
@@ -68,29 +68,29 @@ function Navigation({ close }: { close?: () => void }) {
     const active = path === href || path.startsWith(href + "/");
     return (
       <Link key={href} href={href} onClick={close} aria-current={active ? "page" : undefined}
-        className={cx(utility, active && "bg-brand-50 font-semibold! text-brand-700! hover:bg-brand-50!")}>
+        className={cx(utility, active && "bg-surface text-ink! shadow-soft ring-1 ring-slate-200 hover:bg-surface! [&>svg]:text-brand-600")}>
         <Icon size={18} strokeWidth={1.8} />{label}
       </Link>
     );
   }
   return (
-    <div className="scroll-thin flex h-full flex-col overflow-y-auto bg-surface px-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
-      <div className="flex min-h-20 items-center justify-between pl-2">
+    <div className="scroll-thin flex h-full flex-col overflow-y-auto bg-slate-50 px-3.5 pb-[max(1rem,env(safe-area-inset-bottom))]">
+      <div className="flex min-h-[4.5rem] items-center justify-between pl-2.5">
         <Link href="/" onClick={close} className="flex"><Logo /></Link>
         {close && <button className="grid size-11 place-items-center" aria-label="Close menu" onClick={close}><X size={20} /></button>}
       </div>
-      <Link href="/launch" onClick={close} aria-current={path === "/launch" ? "page" : undefined} className="btn btn-primary min-h-11">
+      <Link href="/launch" onClick={close} aria-current={path === "/launch" ? "page" : undefined} className="btn btn-primary mx-1 min-h-11 lg:min-h-9">
         <Plus size={18} /> New launch
       </Link>
-      <nav className="flex-1 space-y-6 py-7" aria-label="Main">
+      <nav className="flex-1 space-y-6 py-6" aria-label="Main">
         {groups.map(({ title, items }) => (
-          <section key={title}>
-            <h2 className="mb-1.5 px-3 text-xs font-medium text-slate-500">{title}</h2>
+          <section key={title} className="space-y-1">
+            <h2 className="mb-2 px-3 text-xs font-semibold tracking-[0.01em] text-slate-500">{title}</h2>
             {items.map(item)}
           </section>
         ))}
       </nav>
-      <div className="border-t border-slate-200 pt-3">
+      <div className="space-y-1 border-t border-slate-200 pt-3">
         {item({ href: "/settings", label: "Settings", icon: Settings })}
         <ThemeSwitch />
         <button className={utility} onClick={async () => {
@@ -126,9 +126,9 @@ export function Shell({ children }: { children: React.ReactNode }) {
         className="fixed inset-y-0 left-0 m-0 h-dvh w-72 max-w-[90vw] bg-surface">
         <Navigation close={close} />
       </dialog>
-      <aside className="fixed inset-y-0 left-0 z-40 hidden w-60 border-r border-slate-200 lg:block"><Navigation /></aside>
-      <main id="content" tabIndex={-1} className="min-h-dvh outline-none lg:pl-60">
-        <div className="mx-auto max-w-[1500px] px-4 py-6 sm:px-7 lg:py-9 xl:px-10">{children}</div>
+      <aside className="fixed inset-y-0 left-0 z-40 hidden w-56 border-r border-slate-200 lg:block"><Navigation /></aside>
+      <main id="content" tabIndex={-1} className="min-h-dvh outline-none lg:pl-56">
+        <div className="mx-auto max-w-[1500px] px-4 py-6 sm:px-7 lg:py-8 xl:px-10 2xl:px-12">{children}</div>
       </main>
     </ToastProvider>
   );

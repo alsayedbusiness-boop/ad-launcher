@@ -50,7 +50,7 @@ export default function BatchPage({ params }: { params: Promise<{ id: string }> 
           <a href={adsManagerUrl(cfg.adAccountId, done.map((d) => d.ad_id))} target="_blank" rel="noreferrer" className="btn btn-primary"><ExternalLink className="h-4 w-4" /> Open in Ads Manager</a>
         </>}
       />
-      <div className="panel mb-6 grid gap-y-1 divide-slate-200 grid-cols-2 xl:grid-cols-4 xl:divide-x">
+      <div className="mb-6 grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-slate-200 bg-slate-200 xl:grid-cols-4 [&>div]:bg-surface">
         <Stat label="Ads created" value={`${done.length}/${items.length}`} icon={<CheckCircle2 className="h-5 w-5" />} tone="green" />
         <Stat label="Failed" value={errors.length} icon={<AlertCircle className="h-5 w-5" />} tone={errors.length ? "rose" : "slate"} />
         <Stat label="Ad sets" value={cfg.adsets?.length || 0} icon={<Layers className="h-5 w-5" />} tone="sky" />

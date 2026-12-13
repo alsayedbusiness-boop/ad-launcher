@@ -18,8 +18,8 @@ export default function CopyLibrary() {
         <div className="grid gap-4 md:grid-cols-2">
           {data.data.map((s) => (
             <Card key={s.id} title={<span>{s.name} <span className="ml-1 text-xs font-normal text-slate-400">{s.client_id ? cname(s.client_id) : "All clients"}</span></span>} actions={<Button size="sm" variant="ghost" aria-label={`Delete ${s.name}`} onClick={async () => { if (!confirm(`Delete copy set “${s.name}”?`)) return; await api(`/api/copysets/${s.id}`, { method: "DELETE" }); toast("Deleted"); reload(); }}><Trash2 className="h-3.5 w-3.5" /></Button>}>
-              <div className="space-y-2 text-sm">
-                {s.bodies.map((b: string, i: number) => <p key={i} className="whitespace-pre-line rounded-lg bg-slate-50 p-2">{b}</p>)}
+              <div className="space-y-3 text-sm leading-relaxed">
+                {s.bodies.map((b: string, i: number) => <p key={i} className="whitespace-pre-line rounded-lg bg-slate-50 p-3.5">{b}</p>)}
                 {s.titles.length > 0 && <p className="text-slate-600"><b>Headlines:</b> {s.titles.join(" · ")}</p>}
                 {s.descriptions.length > 0 && <p className="text-slate-600"><b>Descriptions:</b> {s.descriptions.join(" · ")}</p>}
               </div>

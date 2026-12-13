@@ -182,7 +182,7 @@ export function Launcher() {
       <div className="mb-6 flex flex-wrap items-center gap-3">
         <div className="mr-2 w-full sm:w-auto">
           <h1 className="text-sm font-medium text-slate-500">{batchId ? "Batch name" : "New launch"}</h1>
-          <input aria-label="Batch name" value={batchName} onChange={(e) => setBatchName(e.target.value)} className="-ml-1 w-72 rounded-lg bg-transparent px-1 text-[24px] font-semibold tracking-[-0.02em] outline-none transition hover:bg-slate-100 focus:bg-surface focus:ring-2 focus:ring-brand-500" />
+          <input aria-label="Batch name" value={batchName} onChange={(e) => setBatchName(e.target.value)} className="-ml-1 w-72 rounded-lg bg-transparent px-1 text-[1.625rem] font-[640] tracking-[-0.04em] sm:text-[1.875rem] outline-none transition hover:bg-slate-100 focus:bg-surface focus:ring-2 focus:ring-brand-500" />
         </div>
         <div className="flex-1" />
         <Select aria-label="Client" value={clientId} onChange={(e) => applyClient(clients.data?.data.find((c) => c.id === e.target.value))} className="sm:max-w-[220px]">
@@ -237,13 +237,13 @@ export function Launcher() {
             {!cfg.groups.length && !cfg.posts.length ? (
               <button onClick={() => setPicker(true)} className="flex min-h-64 p-5 xl:min-h-80 w-full flex-col items-center justify-center gap-3 rounded-2xl border border-dashed border-slate-300 bg-slate-50 text-slate-500 transition hover:border-brand-400 hover:bg-brand-50">
                 <span className="text-brand-600"><FolderOpen className="h-7 w-7" /></span>
-                <span className="text-[15px] font-semibold text-slate-800">Add creatives from Google Drive</span>
+                <span className="text-[0.9375rem] font-semibold tracking-tight text-slate-800">Add creatives from Google Drive</span>
                 <span className="max-w-sm text-sm leading-relaxed">Use matching names like <code>hook1_9x16.mp4</code> + <code>hook1_4x5.mp4</code> to group placements in one ad.</span>
               </button>
             ) : view === "grid" ? (
-              <div className="grid gap-4 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-2 2xl:grid-cols-3">
+              <div className="creative-grid">
                 {cfg.groups.map((g, i) => (
-                  <div key={g.key} className="group overflow-hidden rounded-2xl bg-surface shadow-soft ring-1 ring-slate-200/80 transition hover:ring-brand-400">
+                  <div key={g.key} className="panel group overflow-hidden transition-colors hover:border-slate-400">
                     <div className="relative flex aspect-[4/5] gap-0.5 bg-slate-100">
                       {g.files.map((f) => (
                         <div key={f.id} className="relative flex-1 overflow-hidden">
@@ -262,7 +262,7 @@ export function Launcher() {
                       </div>
                     </div>
                     <div className="space-y-1 p-3">
-                      <p className="text-xs font-medium uppercase tracking-wide text-slate-400">Ad name {cfg.overrides[g.key] && Object.keys(cfg.overrides[g.key]).length > 0 && <span className="text-brand-600">· edited</span>}</p>
+                      <p className="text-xs font-medium text-slate-500">Ad name {cfg.overrides[g.key] && Object.keys(cfg.overrides[g.key]).length > 0 && <span className="text-brand-600">· edited</span>}</p>
                       <p className="break-all font-mono text-xs leading-snug text-slate-700">{nameFor(g, i)}</p>
                       {g.thumbnailFileId && <p className="text-xs text-emerald-600">Custom thumbnail set</p>}
                       <PlacementChips ratios={g.files.map((f) => f.ratio)} />

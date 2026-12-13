@@ -175,19 +175,19 @@ export default function Analysis() {
         <div className="mb-4"><Segmented value={tab} onChange={setTab} options={(["winner", "loser", "average"] as Verdict[]).map((v) => ({ value: v, label: `${VERDICT[v].label}s (${counts[v]})` }))} /></div>
         <ErrorBox>{report.error}</ErrorBox>
         {report.loading && !report.data ? <Spinner /> : !list.length ? <Empty title={`No ${tab}s in this period`}>Try a longer period or a lower minimum spend.</Empty> : (
-          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          <div className="creative-grid">
             {list.map(({ r, v }) => {
               const a = items[r.name];
               return (
-                <div key={r.name} className="overflow-hidden rounded-2xl bg-surface ring-1 ring-slate-200">
-                  <div className="relative aspect-square bg-slate-100">
-                    {(r.thumb || r.image) ? <img src={r.thumb || r.image} alt="" className="h-full w-full object-cover" /> : <div className="grid h-full place-items-center text-slate-400"><ImageIcon /></div>}
+                <div key={r.name} className="panel flex flex-col overflow-hidden">
+                  <div className="relative aspect-[4/5] bg-slate-100">
+                    {(r.thumb || r.image) ? <img src={r.thumb || r.image} alt="" className="h-full w-full object-contain" /> : <div className="grid h-full place-items-center text-slate-400"><ImageIcon /></div>}
                     <span className="absolute left-2 top-2"><VerdictTag v={v} /></span>
                     {(r.kind === "video" || r.kind === "mixed") && <span className="absolute right-2 top-2 rounded-full bg-black/60 p-1 text-white"><Video className="h-3.5 w-3.5" /></span>}
                   </div>
-                  <div className="space-y-2 p-3">
-                    <p className="line-clamp-2 text-sm font-medium" title={r.name}>{r.name}</p>
-                    <div className="grid grid-cols-2 gap-x-2 text-xs text-slate-600">
+                  <div className="flex flex-1 flex-col gap-3 p-4">
+                    <p className="line-clamp-2 text-[0.9375rem] font-semibold tracking-tight" title={r.name}>{r.name}</p>
+                    <div className="mb-auto grid grid-cols-2 gap-2 text-[0.8125rem] text-slate-500 [&_b]:block [&_b]:font-semibold">
                       <span>Spend <b className="text-slate-900">{fmtMetric("spend", r.spend, cur)}</b></span>
                       <span>{main === "roas" ? "ROAS" : main === "cpa" ? "CPA" : "CTR"} <b className="text-slate-900">{fmtMetric(main, r[main], cur)}</b></span>
                       {r.hookRate > 0 && <span>Hook <b className="text-slate-900">{fmtMetric("hookRate", r.hookRate)}</b></span>}
@@ -199,7 +199,7 @@ export default function Analysis() {
                         <Button size="sm" onClick={() => analyse(r, v)} loading={busy[r.name]} title="Analyse again"><RefreshCw className="h-3.5 w-3.5" /></Button>
                       </div>
                     ) : (
-                      <Button size="sm" variant="primary" className="w-full" loading={busy[r.name]} onClick={async () => { const x = await analyse(r, v); if (x) setOpen(x); }}><ScanSearch className="h-3.5 w-3.5" /> Analyse</Button>
+                      <Button size="sm" variant="secondary" className="w-full" loading={busy[r.name]} onClick={async () => { const x = await analyse(r, v); if (x) setOpen(x); }}><ScanSearch className="h-3.5 w-3.5" /> Analyse</Button>
                     )}
                   </div>
                 </div>

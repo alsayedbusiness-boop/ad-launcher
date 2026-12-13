@@ -24,7 +24,7 @@ export default function Clients() {
               <Button size="sm" onClick={() => setEdit(c)}>Edit</Button>
               <Link href={`/launch?client=${c.id}`} className="btn btn-secondary btn-sm">Launch <ArrowUpRight size={15} /></Link>
             </>}>
-              <dl className="grid grid-cols-[110px_1fr] gap-y-3 text-sm">
+              <dl className="grid grid-cols-[minmax(5rem,32%)_1fr] gap-x-3 gap-y-3 text-sm [&>dd]:font-medium">
                 <dt className="text-slate-500">Ad account</dt><dd className="truncate">{c.ad_account_name || c.ad_account_id || "Not set"}</dd>
                 <dt className="text-slate-500">Page</dt><dd className="truncate">{c.page_name || "Not set"}</dd>
                 <dt className="text-slate-500">Instagram</dt><dd className="truncate">{c.ig_username ? `@${c.ig_username}` : "Not set"}</dd>
