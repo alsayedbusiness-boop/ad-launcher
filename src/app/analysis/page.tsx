@@ -1,6 +1,7 @@
 "use client";
+import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
-import { BookOpen, Brain, CheckCircle2, FolderOpen, Gauge, ImageIcon, Lightbulb, RefreshCw, Sparkles, ThumbsDown, ThumbsUp, Trash2, Video, XCircle } from "lucide-react";
+import { BookOpen, ChartColumn, CheckCircle2, FolderOpen, Gauge, ImageIcon, Lightbulb, RefreshCw, ScanSearch, ThumbsDown, ThumbsUp, Trash2, Video, XCircle } from "lucide-react";
 import { api, Button, Card, cx, Empty, ErrorBox, Input, Label, Modal, PageHeader, Segmented, Select, Spinner, Textarea, useApi, useStored, useToast } from "@/components/ui";
 import { DrivePicker, type DriveItem } from "@/components/drive-picker";
 import { List, ScoreView, type ScoreResult } from "@/components/score";
@@ -34,7 +35,7 @@ const VERDICT = {
 };
 const VerdictTag = ({ v }: { v: Verdict }) => {
   const t = VERDICT[v];
-  return <span className={cx("inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold ring-1", t.cls)}><t.Icon className="h-3 w-3" />{t.label}</span>;
+  return <span className={cx("inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-semibold ring-1", t.cls)}><t.Icon className="h-3 w-3" />{t.label}</span>;
 };
 
 export default function Analysis() {
@@ -110,12 +111,24 @@ export default function Analysis() {
   const pb = mem.data?.playbook;
   const stale = pb && pb.basedOn !== analysed.length;
 
+  if (clients.error) return <ErrorBox>{clients.error}</ErrorBox>;
+  if (clients.loading && !clients.data) return <Spinner />;
+  if (!clients.data?.data.length) return (
+    <>
+      <PageHeader title="Creative analysis" />
+      <Card><Empty title="Add a client first" icon={<ScanSearch size={32} />}>
+        <p>Choose a client to compare creatives against past results.</p>
+        <Link className="btn btn-primary mt-4" href="/clients">Set up clients</Link>
+      </Empty></Card>
+    </>
+  );
+
   return (
-    <div className="mx-auto max-w-[1180px] text-[15px]">
-      <PageHeader title="Creative analysis" subtitle="Why winners win and losers lose, remembered per client, so new creatives can be scored before launch" actions={<>
-        <Select value={client} onChange={(e) => setClient(e.target.value)} className="w-52!">{clients.data?.data.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</Select>
-        <Select value={preset} onChange={(e) => setPreset(e.target.value)} className="w-40!">{PRESETS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</Select>
-        <Button variant="primary" onClick={() => setScoring(true)} disabled={!client}><Sparkles className="h-4 w-4" /> Score a new creative</Button>
+    <div>
+      <PageHeader title="Creative analysis" subtitle="Review past results and score new creatives before launch" actions={<>
+        <Select aria-label="Client" value={client} onChange={(e) => setClient(e.target.value)} className="sm:w-52">{clients.data?.data.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</Select>
+        <Select aria-label="Reporting period" value={preset} onChange={(e) => setPreset(e.target.value)} className="sm:w-40">{PRESETS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</Select>
+        <Button variant="primary" onClick={() => setScoring(true)} disabled={!client}><ScanSearch className="h-4 w-4" /> Score creative</Button>
       </>} />
       {mem.data && !mem.data.ready && <ErrorBox>Claude is not connected yet. Add ANTHROPIC_API_KEY in Vercel → Settings → Environment Variables, then redeploy.</ErrorBox>}
       <ErrorBox>{mem.error}</ErrorBox>
@@ -138,19 +151,19 @@ export default function Analysis() {
           </div>
         )}
         <div className="mt-4 border-t border-slate-100 pt-4">
-          <Label hint="Product, audience, offer, brand rules. Claude reads this with every analysis and score.">Client notes</Label>
-          <Textarea value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="e.g. Sells storage boxes to small webshops. Main offer: free shipping over €50. Never show competitors." />
+          <Label htmlFor="analysis-client-notes" hint="Product, audience, offer, brand rules. Claude reads this with every analysis and score.">Client notes</Label>
+          <Textarea id="analysis-client-notes" value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="e.g. Sells storage boxes to small webshops. Main offer: free shipping over €50. Never show competitors." />
           <div className="mt-2 flex justify-end"><Button size="sm" onClick={saveNotes} disabled={notes === (mem.data?.notes || "")}>Save notes</Button></div>
         </div>
       </Card>
 
       {/* Winners & losers from the numbers */}
-      <Card className="mb-6" icon={<Brain className="h-4 w-4" />} title="Winners and losers"
-        actions={<div className="flex items-center gap-2">
+      <Card className="mb-6" icon={<ChartColumn className="h-4 w-4" />} title="Winners and losers"
+        actions={<div className="flex flex-wrap items-center gap-2">
           <span className="text-xs text-slate-500">Min. spend</span>
-          <Input type="number" value={minSpend} onChange={(e) => setMinSpend(Number(e.target.value) || 0)} className="h-8 w-20! py-0! text-sm" />
+          <Input aria-label="Minimum spend" type="number" value={minSpend} onChange={(e) => setMinSpend(Number(e.target.value) || 0)} className="h-8 w-20! py-0! text-sm" />
           <Button size="sm" variant="primary" onClick={analyseAll} loading={!!bulk} disabled={!classified.length}>
-            <Sparkles className="h-3.5 w-3.5" /> {bulk ? `Analysing ${bulk.done}/${bulk.total}` : "Analyse all new winners & losers"}
+            <ScanSearch className="h-3.5 w-3.5" /> {bulk ? `Analysing ${bulk.done}/${bulk.total}` : "Analyse new creatives"}
           </Button>
         </div>}>
         <p className="mb-3 text-sm text-slate-500">
@@ -162,11 +175,11 @@ export default function Analysis() {
         <div className="mb-4"><Segmented value={tab} onChange={setTab} options={(["winner", "loser", "average"] as Verdict[]).map((v) => ({ value: v, label: `${VERDICT[v].label}s (${counts[v]})` }))} /></div>
         <ErrorBox>{report.error}</ErrorBox>
         {report.loading && !report.data ? <Spinner /> : !list.length ? <Empty title={`No ${tab}s in this period`}>Try a longer period or a lower minimum spend.</Empty> : (
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
             {list.map(({ r, v }) => {
               const a = items[r.name];
               return (
-                <div key={r.name} className="overflow-hidden rounded-2xl bg-white ring-1 ring-slate-200">
+                <div key={r.name} className="overflow-hidden rounded-2xl bg-surface ring-1 ring-slate-200">
                   <div className="relative aspect-square bg-slate-100">
                     {(r.thumb || r.image) ? <img src={r.thumb || r.image} alt="" className="h-full w-full object-cover" /> : <div className="grid h-full place-items-center text-slate-400"><ImageIcon /></div>}
                     <span className="absolute left-2 top-2"><VerdictTag v={v} /></span>
@@ -186,7 +199,7 @@ export default function Analysis() {
                         <Button size="sm" onClick={() => analyse(r, v)} loading={busy[r.name]} title="Analyse again"><RefreshCw className="h-3.5 w-3.5" /></Button>
                       </div>
                     ) : (
-                      <Button size="sm" variant="primary" className="w-full" loading={busy[r.name]} onClick={async () => { const x = await analyse(r, v); if (x) setOpen(x); }}><Sparkles className="h-3.5 w-3.5" /> Analyse</Button>
+                      <Button size="sm" variant="primary" className="w-full" loading={busy[r.name]} onClick={async () => { const x = await analyse(r, v); if (x) setOpen(x); }}><ScanSearch className="h-3.5 w-3.5" /> Analyse</Button>
                     )}
                   </div>
                 </div>
@@ -197,7 +210,7 @@ export default function Analysis() {
       </Card>
 
       {/* Everything remembered */}
-      <Card icon={<Brain className="h-4 w-4" />} title={`Memory · ${analysed.length} analysed creative(s)`}>
+      <Card icon={<ChartColumn className="h-4 w-4" />} title={`Saved analyses (${analysed.length})`}>
         {!analysed.length ? <p className="text-sm text-slate-500">Nothing analysed yet for this client.</p> : (
           <div className="divide-y divide-slate-100">
             {analysed.map((a) => (
@@ -207,7 +220,7 @@ export default function Analysis() {
                   <p className="truncate text-sm font-medium">{a.name}</p>
                   <p className="truncate text-xs text-slate-500">{a.format} · {a.hook}</p>
                 </div>
-                <div className="hidden max-w-[40%] flex-wrap justify-end gap-1 md:flex">{a.tags.slice(0, 4).map((t) => <span key={t} className="rounded-md bg-slate-100 px-1.5 py-0.5 text-[11px] text-slate-600">{t}</span>)}</div>
+                <div className="hidden max-w-[40%] flex-wrap justify-end gap-1 md:flex">{a.tags.slice(0, 4).map((t) => <span key={t} className="rounded-md bg-slate-100 px-1.5 py-0.5 text-xs text-slate-600">{t}</span>)}</div>
                 <VerdictTag v={a.verdict} />
               </button>
             ))}
@@ -226,7 +239,7 @@ function Patterns({ title, icon, items }: { title: string; icon: React.ReactNode
   return (
     <div className="rounded-xl bg-slate-50 p-3 ring-1 ring-slate-200/70">
       <p className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-slate-500">{icon}{title}</p>
-      <ul className="space-y-1.5">{items.map((x, i) => <li key={i}><span className="font-medium text-slate-800">{x.pattern}</span> <span className="text-slate-500">— {x.evidence}</span></li>)}</ul>
+      <ul className="space-y-1.5">{items.map((x, i) => <li key={i}><span className="font-medium text-slate-800">{x.pattern}</span> <span className="text-slate-500">· {x.evidence}</span></li>)}</ul>
     </div>
   );
 }
@@ -236,12 +249,12 @@ function AnalysisModal({ a, cur, onClose, onDelete }: { a: Stored | null; cur: s
   const shown = ["spend", "roas", "cpa", "ctrLink", "cpm", "convRate", "hookRate", "holdRate"].filter((k) => a.metrics[k] !== undefined);
   return (
     <Modal open onClose={onClose} wide="xl" title={<span className="flex items-center gap-2"><VerdictTag v={a.verdict} /> {a.name}</span>}
-      footer={<><Button onClick={() => onDelete(a.name)}><Trash2 className="h-4 w-4" /> Forget</Button><Button variant="primary" onClick={onClose}>Close</Button></>}>
+      footer={<><Button variant="danger" onClick={() => { if (confirm("Remove this saved analysis?")) onDelete(a.name); }}><Trash2 className="h-4 w-4" /> Remove analysis</Button><Button variant="primary" onClick={onClose}>Close</Button></>}>
       <div className="grid gap-5 md:grid-cols-[260px_1fr]">
         <div className="space-y-3">
           {a.thumb && <img src={a.thumb} alt="" className="w-full rounded-xl ring-1 ring-slate-200" />}
           <div className="grid grid-cols-2 gap-2 text-xs">{shown.map((k) => <div key={k} className="rounded-lg bg-slate-50 p-2 ring-1 ring-slate-200/70"><p className="text-slate-500">{METRIC[k]?.label || k}</p><p className="font-semibold">{fmtMetric(k, a.metrics[k], cur)}</p></div>)}</div>
-          <p className="text-[11px] text-slate-400">{a.period} · analysed {new Date(a.at).toLocaleDateString()}</p>
+          <p className="text-xs text-slate-400">{a.period} · analysed {new Date(a.at).toLocaleDateString()}</p>
         </div>
         <div className="space-y-3 text-sm">
           <p className="text-slate-700">{a.summary}</p>
@@ -277,7 +290,7 @@ function ScoreModal({ open, onClose, client, folder }: { open: boolean; onClose:
   };
   return (
     <>
-      <Modal open={open && !picking} onClose={onClose} wide title="Pre-launch score" footer={<><Button onClick={onClose}>Close</Button><Button variant="primary" onClick={run} loading={busy} disabled={!files.length}><Sparkles className="h-4 w-4" /> Score</Button></>}>
+      <Modal open={open && !picking} onClose={onClose} wide title="Pre-launch score" footer={<><Button onClick={onClose}>Close</Button><Button variant="primary" onClick={run} loading={busy} disabled={!files.length}><ScanSearch className="h-4 w-4" /> Score</Button></>}>
         <div className="space-y-4">
           <div>
             <Label hint="Up to 3 files: the sizes of one creative">Creative</Label>
@@ -286,8 +299,8 @@ function ScoreModal({ open, onClose, client, folder }: { open: boolean; onClose:
               <Button onClick={() => setPicking(true)}><FolderOpen className="h-4 w-4" /> {files.length ? "Change" : "Pick from Drive"}</Button>
             </div>
           </div>
-          <div><Label>Primary text (optional)</Label><Textarea value={body} onChange={(e) => setBody(e.target.value)} /></div>
-          <div><Label>Headline (optional)</Label><Input value={title} onChange={(e) => setTitle(e.target.value)} /></div>
+          <div><Label htmlFor="analysis-primary-text-optional">Primary text (optional)</Label><Textarea id="analysis-primary-text-optional" value={body} onChange={(e) => setBody(e.target.value)} /></div>
+          <div><Label htmlFor="analysis-headline-optional">Headline (optional)</Label><Input id="analysis-headline-optional" value={title} onChange={(e) => setTitle(e.target.value)} /></div>
           {busy && <div className="flex items-center gap-2 text-sm text-slate-500"><Spinner className="h-4 w-4" /> Comparing with this client&apos;s winners and losers…</div>}
           {res && <ScoreView s={res} />}
         </div>

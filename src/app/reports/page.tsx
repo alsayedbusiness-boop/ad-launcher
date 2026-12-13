@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { ArrowDown, ArrowDownRight, ArrowUp, ArrowUpRight, BarChart3, Columns3, Image as ImageIcon, LayoutGrid, Settings2, Video } from "lucide-react";
 import { api, Badge, Button, Card, cx, Empty, ErrorBox, Input, Modal, PageHeader, Segmented, Select, Spinner, useApi, useStored } from "@/components/ui";
@@ -10,11 +11,11 @@ const PRESETS = [["today", "Today"], ["yesterday", "Yesterday"], ["last_3d", "La
 type Row = Record<string, any> & { id: string; name: string; ids?: string[]; ads?: number };
 
 const REPORTS: { id: string; label: string; sort: string; dir?: 1 | -1; kind?: string; minSpend?: number; cards: string[] }[] = [
-  { id: "spend", label: "💰 Top spend ads", sort: "spend", cards: ["spend", "roas", "results", "revenue", "hookRate", "holdRate", "aov", "cpa"] },
-  { id: "roas", label: "🏆 Top performing ads", sort: "roas", minSpend: 20, cards: ["roas", "spend", "cpa", "revenue", "ctrLink", "cpm"] },
-  { id: "video", label: "🎬 Top performing videos", sort: "roas", kind: "video", minSpend: 10, cards: ["roas", "spend", "hookRate", "holdRate", "p50", "cpa"] },
-  { id: "hook", label: "🪝 Best hooks", sort: "hookRate", kind: "video", minSpend: 10, cards: ["hookRate", "holdRate", "ctrLink", "spend", "roas"] },
-  { id: "image", label: "🖼️ Top performing images", sort: "roas", kind: "image", minSpend: 10, cards: ["roas", "spend", "cpa", "ctrLink", "cpm"] },
+  { id: "spend", label: "Highest spend", sort: "spend", cards: ["spend", "roas", "results", "revenue", "hookRate", "holdRate", "aov", "cpa"] },
+  { id: "roas", label: "Top ads", sort: "roas", minSpend: 20, cards: ["roas", "spend", "cpa", "revenue", "ctrLink", "cpm"] },
+  { id: "video", label: "Top videos", sort: "roas", kind: "video", minSpend: 10, cards: ["roas", "spend", "hookRate", "holdRate", "p50", "cpa"] },
+  { id: "hook", label: "Best hooks", sort: "hookRate", kind: "video", minSpend: 10, cards: ["hookRate", "holdRate", "ctrLink", "spend", "roas"] },
+  { id: "image", label: "Top images", sort: "roas", kind: "image", minSpend: 10, cards: ["roas", "spend", "cpa", "ctrLink", "cpm"] },
 ];
 const TOP_N = 8;
 
@@ -79,48 +80,63 @@ export default function Reports() {
   };
   const sortBy = (k: string) => setSort({ key: k, dir: sort.key === k ? (sort.dir === 1 ? -1 : 1) : -1 });
 
+  if (clients.error) return <ErrorBox>{clients.error}</ErrorBox>;
+  if (clients.loading && !clients.data) return <Spinner />;
+  if (!clients.data?.data.length) return (
+    <>
+      <PageHeader title="Creative reports" />
+      <Card><Empty title="Add a client first" icon={<BarChart3 size={32} />}>
+        <p>Connect a client’s ad account to see performance metrics and creative comparisons.</p>
+        <Link className="btn btn-primary mt-4" href="/clients">Set up clients</Link>
+      </Empty></Card>
+    </>
+  );
+
   return (
-    <div className="mx-auto max-w-[1180px] text-[15px]">
-      <PageHeader title="Creative reports" subtitle="Find your winning creatives per client" actions={<>
-        <Select value={client} onChange={(e) => setClient(e.target.value)} className="w-52!">{clients.data?.data.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</Select>
-        <Select value={preset} onChange={(e) => setPreset(e.target.value)} className="w-40!">{PRESETS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</Select>
+    <div>
+      <PageHeader title="Creative reports" subtitle="Compare ad spend, results and engagement by creative" actions={<>
+        <Select aria-label="Client" value={client} onChange={(e) => setClient(e.target.value)} className="sm:w-52">{clients.data?.data.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</Select>
+        <Select aria-label="Reporting period" value={preset} onChange={(e) => setPreset(e.target.value)} className="sm:w-40">{PRESETS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</Select>
       </>} />
 
       {/* Client dashboard */}
-      <Card className="mb-6" title={<span>Key metrics <span className="ml-3 inline-flex items-center gap-3 text-xs font-normal text-slate-500"><Legend dashed={false} label="Selected period" /><Legend dashed label="Previous period" /></span></span>}
+      <Card className="mb-6" title={<span>Key metrics <span className="flex flex-wrap items-center gap-3 sm:ml-3 sm:inline-flex text-xs font-normal text-slate-500"><Legend dashed={false} label="Selected period" /><Legend dashed label="Previous period" /></span></span>}
         actions={<Button size="sm" onClick={() => setPick("tiles")}><Settings2 className="h-3.5 w-3.5" /> Metric settings</Button>}>
         <ErrorBox>{overview.error}</ErrorBox>
         {overview.loading && !overview.data ? <Spinner /> : overview.data && (
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
             {tileKeys.map((k) => <Tile key={k} k={k} data={overview.data} cur={cur} />)}
           </div>
         )}
       </Card>
 
       {/* Report type */}
-      <div className="mb-4 flex flex-wrap gap-2">
+      <Select aria-label="Report type" className="mb-3 sm:hidden" value={reportId} onChange={e => applyReport(e.target.value)}>
+        {REPORTS.map(r => <option key={r.id} value={r.id}>{r.label}</option>)}
+      </Select>
+      <div className="mb-4 hidden flex-wrap gap-x-5 border-b border-slate-200 sm:flex">
         {REPORTS.map((r) => (
-          <button key={r.id} onClick={() => applyReport(r.id)} className={cx("rounded-xl px-3.5 py-2 text-sm font-medium ring-1 transition", reportId === r.id ? "bg-ink text-white ring-ink" : "bg-white text-slate-700 ring-slate-200 hover:bg-slate-50")}>{r.label}</button>
+          <button key={r.id} aria-pressed={reportId === r.id} onClick={() => applyReport(r.id)} className={cx("min-h-11 border-b-2 text-sm font-medium", reportId === r.id ? "border-brand-600 text-brand-600" : "border-transparent text-slate-500 hover:text-ink")}>{r.label}</button>
         ))}
       </div>
 
       {/* Filters + card metrics */}
-      <div className="mb-4 space-y-3 rounded-2xl bg-slate-100/70 p-3 ring-1 ring-slate-200/70">
-        <div className="flex flex-wrap items-center gap-2">
-          <Select value={group} onChange={(e) => setGroup(e.target.value)} className="h-9 w-44! py-0! text-sm"><option value="creative">Group by ad name</option><option value="ad">Every ad</option></Select>
-          <Input placeholder="Filter by name" value={q} onChange={(e) => setQ(e.target.value)} className="h-9 w-48! py-0! text-sm" />
-          <Select value={kind} onChange={(e) => setKind(e.target.value)} className="h-9 w-36! py-0! text-sm"><option value="">All types</option><option value="image">Images</option><option value="video">Videos</option></Select>
-          <Input type="number" placeholder="Min spend" value={minSpend || ""} onChange={(e) => setMinSpend(Number(e.target.value))} className="h-9 w-32! py-0! text-sm" />
+      <div className="panel mb-5 space-y-4 p-4">
+        <div className="grid gap-2 sm:flex sm:flex-wrap sm:items-center">
+          <Select aria-label="Group ads" value={group} onChange={(e) => setGroup(e.target.value)} className="h-9 sm:w-44 py-0! text-sm"><option value="creative">Group by ad name</option><option value="ad">Every ad</option></Select>
+          <Input aria-label="Filter by name" placeholder="Filter by name" value={q} onChange={(e) => setQ(e.target.value)} className="h-9 sm:w-48 py-0! text-sm" />
+          <Select aria-label="Creative type" value={kind} onChange={(e) => setKind(e.target.value)} className="h-9 sm:w-36 py-0! text-sm"><option value="">All types</option><option value="image">Images</option><option value="video">Videos</option></Select>
+          <Input aria-label="Minimum spend" type="number" placeholder="Min spend" value={minSpend || ""} onChange={(e) => setMinSpend(Number(e.target.value))} className="h-9 sm:w-32 py-0! text-sm" />
           <div className="ml-auto"><Segmented value={view} onChange={setView} options={[{ value: "grid", label: <span className="inline-flex items-center gap-1"><LayoutGrid className="h-4 w-4" /> Cards</span> }, { value: "bars", label: <span className="inline-flex items-center gap-1"><BarChart3 className="h-4 w-4" /> Compare</span> }]} /></div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {cardKeys.map((k) => (
-            <span key={k} className="inline-flex items-center gap-1.5 rounded-lg bg-white px-2.5 py-1 text-sm ring-1 ring-slate-200">
+            <span key={k} className="inline-flex items-center gap-1.5 rounded-lg bg-surface px-2.5 py-1 text-sm ring-1 ring-slate-200">
               {METRIC[k].label}
               <button onClick={() => setCardCols(cardKeys.filter((x) => x !== k))} className="text-slate-400 hover:text-slate-800" aria-label={`Remove ${METRIC[k].label}`}>×</button>
             </span>
           ))}
-          <Select value="" onChange={(e) => e.target.value && setCardCols([...cardKeys, e.target.value])} className="h-8 w-40! py-0! text-sm">
+          <Select aria-label="Add metric" value="" onChange={(e) => e.target.value && setCardCols([...cardKeys, e.target.value])} className="h-8 sm:w-40 py-0! text-sm">
             <option value="">+ Add metric</option>
             {METRIC_GROUPS.map((g) => <optgroup key={g} label={g}>{METRICS.filter((m) => m.group === g && !cardKeys.includes(m.key)).map((m) => <option key={m.key} value={m.key}>{m.label}</option>)}</optgroup>)}
           </Select>
@@ -132,9 +148,9 @@ export default function Reports() {
         <>
           {/* Selected creatives */}
           {!shown.length ? (
-            <p className="mb-6 rounded-xl bg-white p-6 text-center text-sm text-slate-500 ring-1 ring-slate-200">Tick creatives in the table below to show them here.</p>
+            <p className="mb-6 rounded-xl bg-surface p-6 text-center text-sm text-slate-500 ring-1 ring-slate-200">Tick creatives in the table below to show them here.</p>
           ) : view === "grid" ? (
-            <div className="mb-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
               {shown.map((r) => <CreativeCard key={keyOf(r)} r={r} keys={cardKeys} cur={cur} heat={heat} onOpen={() => setOpen(r)} />)}
             </div>
           ) : (
@@ -153,10 +169,10 @@ export default function Reports() {
               <table className="w-full text-sm" style={{ minWidth: 380 + columns.length * 120 }}>
                 <thead>
                   <tr className="border-b border-slate-100 bg-slate-50/60 text-left text-xs font-medium text-slate-500">
-                    <th className="sticky left-0 z-10 bg-slate-50 p-3 pl-5">Ad name</th>
+                    <th className="sm:sticky left-0 z-10 bg-slate-50 p-3 pl-5">Ad name</th>
                     {columns.map((k) => (
-                      <th key={k} title={METRIC[k].help} className="cursor-pointer whitespace-nowrap p-3 text-right hover:text-slate-900" onClick={() => sortBy(k)}>
-                        <span className="inline-flex items-center gap-1">{METRIC[k].label}{sort.key === k && (sort.dir === -1 ? <ArrowDown className="h-3 w-3" /> : <ArrowUp className="h-3 w-3" />)}</span>
+                      <th key={k} aria-sort={sort.key === k ? (sort.dir === 1 ? "ascending" : "descending") : undefined} title={METRIC[k].help} className="whitespace-nowrap text-right hover:text-slate-900">
+                        <button className="inline-flex min-h-11 items-center gap-1 px-3" onClick={() => sortBy(k)}>{METRIC[k].label}{sort.key === k && (sort.dir === -1 ? <ArrowDown className="h-3 w-3" /> : <ArrowUp className="h-3 w-3" />)}</button>
                       </th>
                     ))}
                   </tr>
@@ -166,7 +182,7 @@ export default function Reports() {
                     const on = shownKeys.has(keyOf(r));
                     return (
                       <tr key={keyOf(r)} className={cx("group border-b border-slate-100 transition hover:bg-slate-50/70", on && "bg-brand-50/30")}>
-                        <td className="sticky left-0 z-10 bg-white p-3 pl-4 group-hover:bg-slate-50">
+                        <td className="sm:sticky left-0 z-10 bg-surface p-3 pl-4 group-hover:bg-slate-50">
                           <div className="flex items-center gap-3">
                             <input type="checkbox" checked={on} onChange={() => toggle(r)} className="h-4 w-4 accent-brand-600" aria-label={`Show ${r.name}`} />
                             <button onClick={() => setOpen(r)} className="flex min-w-0 items-center gap-3 text-left">
@@ -197,10 +213,10 @@ export default function Reports() {
 // One creative as a card: sharp image or a video that plays on hover, then its numbers.
 function CreativeCard({ r, keys, cur, heat, onOpen }: { r: Row; keys: string[]; cur: string; heat: (k: string, v: number) => string | undefined; onOpen: () => void }) {
   return (
-    <div className="overflow-hidden rounded-2xl bg-white shadow-soft ring-1 ring-slate-200/70 transition hover:shadow-lift">
-      <button onClick={onOpen} className="relative block aspect-square w-full bg-slate-900">
+    <div className="overflow-hidden rounded-2xl bg-surface shadow-soft ring-1 ring-slate-200/70 transition hover:ring-brand-400">
+      <button aria-label={`View ${r.name}`} onClick={onOpen} className="relative block aspect-square w-full bg-solid">
         <Media r={r} hoverPlay className="h-full w-full" />
-        {r.kind && <span className="absolute bottom-2 left-2 inline-flex items-center gap-1 rounded-md bg-ink/80 px-2 py-0.5 text-xs font-medium text-white">{r.kind === "image" ? <ImageIcon className="h-3.5 w-3.5" /> : <Video className="h-3.5 w-3.5" />}{r.kind === "video" ? "Video" : r.kind === "mixed" ? "Mixed" : "Image"}</span>}
+        {r.kind && <span className="absolute bottom-2 left-2 inline-flex items-center gap-1 rounded-md bg-solid/80 px-2 py-0.5 text-xs font-medium text-white">{r.kind === "image" ? <ImageIcon className="h-3.5 w-3.5" /> : <Video className="h-3.5 w-3.5" />}{r.kind === "video" ? "Video" : r.kind === "mixed" ? "Mixed" : "Image"}</span>}
       </button>
       <button onClick={onOpen} className="block w-full p-3.5 text-left">
         <p className="truncate text-[15px] font-semibold" title={r.name}>{r.name}</p>
@@ -240,12 +256,12 @@ function CompareBars({ k, rows, cur, onOpen }: { k: string; rows: Row[]; cur: st
 }
 
 function Legend({ dashed, label }: { dashed: boolean; label: string }) {
-  return <span className="inline-flex items-center gap-1.5"><svg width="18" height="6"><line x1="0" x2="18" y1="3" y2="3" stroke={dashed ? "#94a3b8" : "#5b46f0"} strokeWidth="2" strokeDasharray={dashed ? "3 3" : undefined} /></svg>{label}</span>;
+  return <span className="inline-flex items-center gap-1.5"><svg width="18" height="6"><line x1="0" x2="18" y1="3" y2="3" stroke={dashed ? "var(--color-slate-400)" : "var(--color-brand-600)"} strokeWidth="2" strokeDasharray={dashed ? "3 3" : undefined} /></svg>{label}</span>;
 }
 
 function Thumb({ r, className }: { r: Row; className?: string }) {
   const src = r.image || r.thumb;
-  return src ? <img src={src} alt="" loading="lazy" className={cx("rounded-lg object-cover ring-1 ring-slate-200", className)} /> : <div className={cx("rounded-lg bg-gradient-to-br from-slate-100 to-slate-200", className)} />;
+  return src ? <img src={src} alt="" loading="lazy" className={cx("rounded-lg object-cover ring-1 ring-slate-200", className)} /> : <div className={cx("rounded-lg bg-slate-100", className)} />;
 }
 
 // Full-size image, or the video itself (plays muted on hover in cards, with controls in the detail view).
@@ -253,13 +269,13 @@ function Media({ r, className, hoverPlay, controls }: { r: Row; className?: stri
   const poster = r.thumb || r.image;
   if (r.video) {
     return (
-      <video src={r.video} poster={poster} muted={!controls} loop={!controls} playsInline preload={controls ? "metadata" : "none"} controls={controls} autoPlay={controls}
+      <video src={r.video} poster={poster} muted={!controls} loop={!controls} playsInline preload={controls ? "metadata" : "none"} controls={controls}
         className={cx("object-cover", controls && "object-contain bg-black", className)}
-        onMouseEnter={hoverPlay ? (e) => { e.currentTarget.play().catch(() => {}); } : undefined}
+        onMouseEnter={hoverPlay ? (e) => { if (!matchMedia("(prefers-reduced-motion: reduce)").matches) e.currentTarget.play().catch(() => {}); } : undefined}
         onMouseLeave={hoverPlay ? (e) => { e.currentTarget.pause(); } : undefined} />
     );
   }
-  return (r.image || poster) ? <img src={r.image || poster} alt="" loading="lazy" className={cx("object-cover", className)} /> : <div className={cx("bg-gradient-to-br from-slate-100 to-slate-200", className)} />;
+  return (r.image || poster) ? <img src={r.image || poster} alt="" loading="lazy" className={cx("object-cover", className)} /> : <div className={cx("bg-slate-100", className)} />;
 }
 
 // Change vs the previous period. Colored by whether it is better, with an arrow and sign (never color alone).
@@ -271,7 +287,7 @@ function Change({ k, now, before }: { k: string; now: number; before: number }) 
   const better = m.good ? (m.good === "high" ? pct > 0 : pct < 0) : null;
   const Icon = pct >= 0 ? ArrowUpRight : ArrowDownRight;
   return (
-    <span className={cx("inline-flex items-center gap-0.5 rounded-md px-1.5 py-0.5 text-[11px] font-medium tabular-nums ring-1",
+    <span className={cx("inline-flex items-center gap-0.5 rounded-md px-1.5 py-0.5 text-xs font-medium tabular-nums ring-1",
       better === null ? "bg-slate-50 text-slate-600 ring-slate-200" : better ? "bg-emerald-50 text-emerald-700 ring-emerald-200" : "bg-red-50 text-red-700 ring-red-200")}>
       <Icon className="h-3 w-3" />{pct > 0 ? "+" : ""}{pct.toFixed(1)}%
     </span>
@@ -281,9 +297,9 @@ function Change({ k, now, before }: { k: string; now: number; before: number }) 
 function Tile({ k, data, cur }: { k: string; data: any; cur: string }) {
   const m = METRIC[k];
   return (
-    <div className="rounded-xl bg-white p-3.5 ring-1 ring-slate-200/80">
+    <div className="py-2 sm:px-2">
       <p className="text-sm font-medium text-slate-500" title={m.help}>{m.label}</p>
-      <div className="mt-1 flex items-center gap-2"><p className="text-xl font-semibold tabular-nums tracking-tight">{fmtMetric(k, data.totals[k], cur)}</p><Change k={k} now={data.totals[k]} before={data.prevTotals[k]} /></div>
+      <div className="mt-1 flex flex-wrap items-center gap-2"><p className="text-xl font-semibold tabular-nums tracking-tight">{fmtMetric(k, data.totals[k], cur)}</p><Change k={k} now={data.totals[k]} before={data.prevTotals[k]} /></div>
       <div className="mt-2"><TrendChart values={data.days.map((d: any) => d[k])} prev={data.prevDays.map((d: any) => d[k])} dates={data.days.map((d: any) => d.date)} format={(v) => fmtMetric(k, v, cur)} height={44} label={`${m.label} per day`} /></div>
     </div>
   );
@@ -298,7 +314,7 @@ function MetricPicker({ open, title, value, onChange, onClose, reset }: { open: 
         <div className="grid gap-5 sm:grid-cols-2">
           {METRIC_GROUPS.map((g) => (
             <div key={g}>
-              <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-slate-400">{g}</p>
+              <p className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-slate-400">{g}</p>
               {METRICS.filter((m) => m.group === g).map((m) => (
                 <label key={m.key} className="flex cursor-pointer items-center gap-2 rounded-lg px-1.5 py-1 text-sm hover:bg-slate-50" title={m.help}>
                   <input type="checkbox" checked={value.includes(m.key)} onChange={() => toggle(m.key)} className="accent-brand-600" />{m.label}
@@ -308,14 +324,14 @@ function MetricPicker({ open, title, value, onChange, onClose, reset }: { open: 
           ))}
         </div>
         <div>
-          <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-slate-400">Order</p>
+          <p className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-slate-400">Order</p>
           <ol className="space-y-1">
             {value.map((k) => (
               <li key={k} className="flex items-center justify-between rounded-lg bg-slate-50 px-2 py-1 text-sm ring-1 ring-slate-200/70">
                 {METRIC[k].label}
                 <span className="flex gap-0.5 text-slate-400">
-                  <button onClick={() => move(k, -1)} className="rounded p-0.5 hover:bg-white hover:text-slate-800" aria-label="Move up"><ArrowUp className="h-3.5 w-3.5" /></button>
-                  <button onClick={() => move(k, 1)} className="rounded p-0.5 hover:bg-white hover:text-slate-800" aria-label="Move down"><ArrowDown className="h-3.5 w-3.5" /></button>
+                  <button onClick={() => move(k, -1)} className="rounded p-0.5 hover:bg-surface hover:text-slate-800" aria-label="Move up"><ArrowUp className="h-3.5 w-3.5" /></button>
+                  <button onClick={() => move(k, 1)} className="rounded p-0.5 hover:bg-surface hover:text-slate-800" aria-label="Move down"><ArrowDown className="h-3.5 w-3.5" /></button>
                 </span>
               </li>
             ))}
@@ -352,8 +368,8 @@ function Detail({ row, onClose, client, preset, cur, average }: { row: Row | nul
           ) : (
             <Media r={row} controls className="aspect-square w-full rounded-xl" />
           )}
-          <div className="flex gap-2">
-            <Select value={format} onChange={(e) => setFormat(e.target.value)} className="h-9 flex-1 py-0! text-xs">
+          <div className="flex flex-wrap gap-2">
+            <Select aria-label="Preview format" value={format} onChange={(e) => setFormat(e.target.value)} className="h-9 py-0! text-xs">
               <option value="MOBILE_FEED_STANDARD">Facebook feed</option>
               <option value="INSTAGRAM_STANDARD">Instagram feed</option>
               <option value="INSTAGRAM_STORY">Instagram story</option>
@@ -363,17 +379,17 @@ function Detail({ row, onClose, client, preset, cur, average }: { row: Row | nul
             <Button size="sm" loading={pvLoading} onClick={loadPreview}>Show Meta preview</Button>
           </div>
           <div className="rounded-xl bg-slate-50 p-3 text-xs text-slate-600 ring-1 ring-slate-200/70">
-            <p><span className="text-slate-400">Campaign:</span> {row.campaign || "—"}</p>
-            <p className="mt-1"><span className="text-slate-400">Ad set(s):</span> {row.adset || "—"}</p>
+            <p><span className="text-slate-400">Campaign:</span> {row.campaign || "Not set"}</p>
+            <p className="mt-1"><span className="text-slate-400">Ad sets:</span> {row.adset || "Not set"}</p>
             {row.ads ? <p className="mt-1"><span className="text-slate-400">Ads with this name:</span> {row.ads}</p> : null}
             {row.created && <p className="mt-1"><span className="text-slate-400">Launched:</span> {new Date(row.created).toLocaleDateString()}</p>}
           </div>
         </div>
         <div className="min-w-0 space-y-5">
           <div>
-            <div className="mb-2 flex items-center justify-between gap-3">
+            <div className="mb-2 flex flex-wrap items-center justify-between gap-3">
               <p className="text-sm font-semibold">{METRIC[metric].label} per day</p>
-              <Select value={metric} onChange={(e) => setMetric(e.target.value)} className="h-8 py-0! w-48! text-xs">{METRICS.map((m) => <option key={m.key} value={m.key}>{m.label}</option>)}</Select>
+              <Select aria-label="Trend metric" value={metric} onChange={(e) => setMetric(e.target.value)} className="h-8 py-0! w-48! text-xs">{METRICS.map((m) => <option key={m.key} value={m.key}>{m.label}</option>)}</Select>
             </div>
             <ErrorBox>{trend.error}</ErrorBox>
             {trend.loading && !days.length ? <Spinner /> : days.length ? (
@@ -382,10 +398,10 @@ function Detail({ row, onClose, client, preset, cur, average }: { row: Row | nul
           </div>
           {METRIC_GROUPS.map((g) => (
             <div key={g}>
-              <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-slate-400">{g}</p>
+              <p className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-slate-400">{g}</p>
               <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
                 {METRICS.filter((m) => m.group === g).map((m) => (
-                  <button key={m.key} onClick={() => setMetric(m.key)} title={m.help} className={cx("rounded-xl p-2.5 text-left ring-1 transition", metric === m.key ? "bg-brand-50 ring-brand-200" : "bg-white ring-slate-200/80 hover:bg-slate-50")}>
+                  <button key={m.key} onClick={() => setMetric(m.key)} title={m.help} className={cx("rounded-xl p-2.5 text-left ring-1 transition", metric === m.key ? "bg-brand-50 ring-brand-200" : "bg-surface ring-slate-200/80 hover:bg-slate-50")}>
                     <p className="text-xs text-slate-500">{m.label}</p>
                     <div className="flex items-center gap-1.5"><span className="font-semibold tabular-nums">{fmtMetric(m.key, row[m.key], cur)}</span>{average && m.good && m.fmt !== "num" && m.key !== "revenue" && <Change k={m.key} now={row[m.key]} before={average[m.key]} />}</div>
                   </button>
@@ -393,7 +409,7 @@ function Detail({ row, onClose, client, preset, cur, average }: { row: Row | nul
               </div>
             </div>
           ))}
-          {average && <p className="text-[11px] text-slate-500">The % next to a number compares this creative with the whole account in the same period.</p>}
+          {average && <p className="text-xs text-slate-500">The % next to a number compares this creative with the whole account in the same period.</p>}
         </div>
       </div>
     </Modal>

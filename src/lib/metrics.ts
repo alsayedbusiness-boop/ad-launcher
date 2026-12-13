@@ -57,8 +57,8 @@ export function derive(r: Raw): Record<string, number> {
 
 export function fmtMetric(key: string, v: number | undefined, cur = "") {
   const m = METRIC[key];
-  if (v === undefined || v === null || Number.isNaN(v)) return "—";
-  if (!v && m?.fmt !== "num" && key !== "spend") return "—";
+  if (v === undefined || v === null || Number.isNaN(v)) return "N/A";
+  if (!v && m?.fmt !== "num" && key !== "spend") return "N/A";
   const n = (x: number, dd: number) => x.toLocaleString(undefined, { minimumFractionDigits: dd, maximumFractionDigits: dd });
   switch (m?.fmt) {
     case "money": return `${cur === "EUR" ? "€" : cur === "USD" ? "$" : cur === "GBP" ? "£" : cur ? cur + " " : ""}${n(v, 2)}`;

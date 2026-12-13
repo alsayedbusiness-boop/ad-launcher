@@ -1,53 +1,95 @@
 "use client";
 import Link from "next/link";
-import { AlertTriangle, ArrowRight, FolderKanban, Megaphone, Rocket, Users } from "lucide-react";
-import { Badge, Button, Card, Empty, fmtDate, PageHeader, Spinner, Stat, useApi } from "@/components/ui";
+import { useState } from "react";
+import { ArrowRight, CalendarDays, ChevronRight, CircleAlert, Files, Megaphone, PencilLine, Users } from "lucide-react";
+import { Badge, Card, Empty, ErrorBox, fmtDate, PageHeader, Select, Spinner, Stat, useApi } from "@/components/ui";
+
+type Batch = {
+  id: string; name: string; created_at: string; status: string;
+  config?: { clientName?: string }; counts: { done: number; total: number };
+};
+type Client = { id: string; name: string; ad_account_name?: string; archived: boolean };
+type Status = { demo: boolean; meta: { connected: boolean }; google: { connected: boolean } };
 
 export default function Dashboard() {
-  const status = useApi<any>("/api/status");
-  const clients = useApi<{ data: any[] }>("/api/clients");
-  const batches = useApi<{ data: any[] }>("/api/batches");
-  const list = batches.data?.data || [];
-  const month = list.filter((b) => Date.now() - new Date(b.created_at).getTime() < 30 * 864e5);
-  const adsMonth = month.reduce((s, b) => s + (b.counts?.done || 0), 0);
-  const s = status.data;
+  const { data: status, error: statusError } = useApi<Status>("/api/status");
+  const clients = useApi<{ data: Client[] }>("/api/clients");
+  const batches = useApi<{ data: Batch[] }>("/api/batches");
+  const [days, setDays] = useState(30);
+  const list = batches.data?.data ?? [];
+  const active = clients.data?.data.filter(c => !c.archived) ?? [];
+  const start = Date.now() - days * 864e5;
+  const recent = list.filter(b => Date.parse(b.created_at) >= start);
+  const ads = recent.reduce((sum, b) => sum + b.counts.done, 0);
+  const missing = status && [!status.meta.connected && "Meta", !status.google.connected && "Google Drive"].filter(Boolean).join(" and ");
+  const count = (value: number) => batches.data ? value.toLocaleString() : batches.loading ? <Spinner /> : "N/A";
   return (
     <div>
-      <PageHeader title={greeting()} subtitle="Here's what's happening across your clients" actions={<Link href="/launch"><Button variant="primary"><Rocket className="h-4 w-4" /> New launch</Button></Link>} />
-      {s && (!s.meta.connected || !s.google.connected) && (
-        <div className="mb-6 flex items-center gap-3 rounded-2xl bg-amber-50 px-4 py-3 text-sm text-amber-900 ring-1 ring-amber-200/70">
-          <AlertTriangle className="h-5 w-5" />
-          <span className="flex-1">{!s.meta.connected && "Meta is not connected. "}{!s.google.connected && "Google Drive is not connected."}</span>
-          <Link href="/settings" className="font-semibold underline">Open settings</Link>
+      <PageHeader title="Dashboard" subtitle="Launch activity across all clients" actions={
+        <div className="relative">
+          <CalendarDays size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-500" />
+          <Select aria-label="Batch creation period" value={days} onChange={e => setDays(Number(e.target.value))} className="pl-9">
+            {[7, 14, 30, 90].map(n => <option key={n} value={n}>Last {n} days</option>)}
+          </Select>
+        </div>
+      } />
+      <ErrorBox>{statusError}</ErrorBox>
+      {status?.demo && <p className="mb-5 text-sm text-slate-600"><strong className="mr-2 font-semibold text-ink">Demo mode</strong>Meta and Google Drive are simulated. No ads will go live.</p>}
+      {missing && (
+        <div className="mb-5 flex flex-wrap items-center gap-3 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+          <CircleAlert size={18} /><span className="flex-1">Connect {missing} before launching ads.</span>
+          <Link href="/settings" className="font-medium underline">Open settings</Link>
         </div>
       )}
-      {s?.demo && <div className="mb-6 rounded-2xl bg-brand-50 px-4 py-3 text-sm text-brand-700 ring-1 ring-brand-100">Demo mode: Meta and Google Drive are simulated. Nothing is sent to real ad accounts.</div>}
-      <div className="mb-6 grid gap-4 sm:grid-cols-3">
-        <Stat label="Ads launched · 30 days" value={adsMonth} icon={<Megaphone className="h-5 w-5" />} tone="brand" />
-        <Stat label="Batches · 30 days" value={month.length} icon={<FolderKanban className="h-5 w-5" />} tone="sky" />
-        <Stat label="Active clients" value={clients.data?.data.filter((c) => !c.archived).length ?? "–"} icon={<Users className="h-5 w-5" />} tone="green" />
+      <div className="panel mb-6 grid grid-cols-2 divide-slate-200 sm:grid-cols-4 sm:divide-x">
+        <Stat label="Ads launched" value={count(ads)} icon={<Megaphone size={17} />} />
+        <Stat label="Batches" value={count(recent.length)} icon={<Files size={17} />} />
+        <Stat label="Drafts" value={count(recent.filter(b => b.status === "draft").length)} icon={<PencilLine size={17} />} />
+        <Stat label="Active clients" value={clients.data ? active.length : clients.loading ? <Spinner /> : "N/A"} icon={<Users size={17} />} />
       </div>
-      <div className="grid gap-5 lg:grid-cols-[1fr_340px]">
-        <Card title="Recent batches" actions={<Link href="/batches" className="text-xs font-semibold text-brand-600">View all</Link>} pad={false}>
-          {batches.loading ? <div className="p-6"><Spinner /></div> : !list.length ? <Empty icon={<FolderKanban className="h-8 w-8" />} title="No batches yet">Start your first launch from Google Drive.</Empty> : (
+      {list.length === 200 && <p className="mb-4 text-xs text-slate-500">Activity is based on the 200 most recent batches.</p>}
+      <div className="grid gap-5 xl:grid-cols-[minmax(0,1.85fr)_minmax(19rem,1fr)]">
+        <Card title="Recent batches" actions={<Link href="/batches" className="flex items-center gap-1 text-sm font-medium text-brand-600 hover:underline">View all <ArrowRight size={15} /></Link>} pad={false}>
+          {batches.error ? <ErrorBox>{batches.error}</ErrorBox> : batches.loading ? <div className="p-6"><Spinner /></div> : !recent.length ? (
+            <Empty title={list.length ? "No batches in this period" : "No batches yet"} icon={<BatchArt />}>
+              {list.length ? "Select a longer period or view all batches." : "Your drafts, scheduled batches and launch results will appear here."}
+            </Empty>
+          ) : (
             <ul className="divide-y divide-slate-100">
-              {list.slice(0, 8).map((b) => (
+              {recent.slice(0, 8).map(b => (
                 <li key={b.id}>
-                  <Link href={["draft", "scheduled"].includes(b.status) ? `/launch?batch=${b.id}` : `/batches/${b.id}`} className="flex items-center gap-3 px-5 py-3.5 transition hover:bg-slate-50/80">
-                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-slate-500"><FolderKanban className="h-4 w-4" /></div><div className="min-w-0 flex-1"><p className="truncate text-sm font-medium">{b.name}</p><p className="text-xs text-slate-500">{b.config?.clientName || "—"} · {fmtDate(b.created_at)}</p></div>
-                    <span className="tabular text-xs text-slate-500">{b.counts.done}/{b.counts.total} ads</span>
+                  <Link href={["draft", "scheduled"].includes(b.status) ? `/launch?batch=${b.id}` : `/batches/${b.id}`} className="group flex items-center gap-3 px-4 py-4 hover:bg-slate-50 sm:px-5">
+                    <div className="flex-1">
+                      <p className="truncate text-sm font-medium group-hover:text-brand-600" title={b.name}>{b.name}</p>
+                      <p className="mt-1 text-xs text-slate-500">{b.config?.clientName || "No client"} · {fmtDate(b.created_at)}</p>
+                    </div>
+                    <span className="shrink-0 text-xs text-slate-500">{b.counts.done}/{b.counts.total} ads</span>
                     <Badge tone={b.status}>{b.status}</Badge>
+                    <ChevronRight className="hidden text-slate-400 sm:block" size={16} />
                   </Link>
                 </li>
               ))}
             </ul>
           )}
         </Card>
-        <Card title="Quick launch" actions={<Link href="/clients" className="text-xs font-semibold text-brand-600">Manage</Link>} pad={false}>
-          {!clients.data?.data.length ? <Empty icon={<Users className="h-8 w-8" />} title="No clients yet"><Link className="text-brand-600 underline" href="/clients">Add a client</Link> with its ad account, Page and Drive folder.</Empty> : (
+        <Card title="Launch by client" actions={<Link href="/clients" className="text-sm font-medium text-brand-600 hover:underline">Manage</Link>} pad={false}>
+          {clients.error ? <ErrorBox>{clients.error}</ErrorBox> : clients.loading ? <div className="p-6"><Spinner /></div> : !active.length ? (
+            <Empty title="No active clients" icon={<Users size={30} />}>
+              <p>Save an ad account, Page and Drive folder to reuse them on each launch.</p>
+              <Link href="/clients" className="btn btn-secondary mt-4">Set up clients <ArrowRight size={15} /></Link>
+            </Empty>
+          ) : (
             <ul className="divide-y divide-slate-100">
-              {clients.data.data.filter((c) => !c.archived).map((c) => (
-                <li key={c.id}><Link href={`/launch?client=${c.id}`} className="group flex items-center gap-3 px-5 py-3 text-sm transition hover:bg-slate-50/80"><span className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-brand-500 to-violet-600 text-xs font-semibold text-white">{initials(c.name)}</span><span className="flex-1"><span className="block font-medium">{c.name}</span><span className="block text-xs text-slate-500">{c.ad_account_name || "No ad account"}</span></span><ArrowRight className="h-4 w-4 text-slate-300 transition group-hover:translate-x-0.5 group-hover:text-brand-600" /></Link></li>
+              {active.map(c => (
+                <li key={c.id}>
+                  <Link href={`/launch?client=${c.id}`} className="group flex items-center gap-3 px-5 py-4 text-sm hover:bg-slate-50">
+                    <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-slate-100 text-xs font-semibold text-slate-700">
+                      {c.name.split(/\s+/).map(w => w[0]).join("").slice(0, 2).toUpperCase()}
+                    </span>
+                    <span className="flex-1"><span className="block font-medium">{c.name}</span><span className="block text-xs text-slate-500">{c.ad_account_name || "No ad account"}</span></span>
+                    <ArrowRight size={16} className="text-slate-400 group-hover:text-brand-600" />
+                  </Link>
+                </li>
               ))}
             </ul>
           )}
@@ -57,8 +99,16 @@ export default function Dashboard() {
   );
 }
 
-function greeting() {
-  const h = new Date().getHours();
-  return h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening";
+function BatchArt() {
+  return (
+    <svg viewBox="0 0 96 76" width="96" height="76" aria-hidden="true" fill="var(--color-surface)" strokeWidth="1.5" stroke="var(--color-brand-400)">
+      <rect x="14" y="12" width="46" height="53" rx="4" transform="rotate(-12 37 38)" fill="var(--color-brand-50)" />
+      <rect x="35" y="13" width="47" height="54" rx="4" transform="rotate(10 59 40)" fill="var(--color-brand-100)" />
+      <rect x="25" y="8" width="46" height="57" rx="4" />
+      <rect x="31" y="15" width="34" height="26" rx="2" fill="var(--color-brand-50)" stroke="none" />
+      <circle cx="55" cy="23" r="4" stroke="none" fill="var(--color-brand-400)" />
+      <path d="m31 39 12-14 10 11 6-5 6 8v2H31z" fill="var(--color-brand-500)" stroke="none" />
+      <path d="M32 49h32m-32 7h20" strokeLinecap="round" />
+    </svg>
+  );
 }
-const initials = (n: string) => n.split(/\s+/).map((w) => w[0]).join("").slice(0, 2).toUpperCase();

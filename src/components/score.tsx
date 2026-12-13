@@ -9,7 +9,7 @@ export type ScoreResult = {
 
 const TONE = {
   "likely winner": { ring: "text-emerald-600", bg: "bg-emerald-50 text-emerald-800 ring-emerald-200", Icon: CheckCircle2 },
-  uncertain: { ring: "text-amber-500", bg: "bg-amber-50 text-amber-800 ring-amber-200", Icon: CircleHelp },
+  uncertain: { ring: "text-amber-700", bg: "bg-amber-50 text-amber-800 ring-amber-200", Icon: CircleHelp },
   "likely loser": { ring: "text-red-500", bg: "bg-red-50 text-red-800 ring-red-200", Icon: XCircle },
 } as const;
 
@@ -17,7 +17,7 @@ const TONE = {
 export function ScorePill({ s, onClick }: { s: ScoreResult; onClick?: () => void }) {
   const t = TONE[s.verdict] || TONE.uncertain;
   return (
-    <button type="button" onClick={onClick} className={cx("inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold ring-1", t.bg)} title="Pre-launch score">
+    <button type="button" onClick={onClick} className={cx("inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-semibold ring-1", t.bg)} title="Pre-launch score">
       <t.Icon className="h-3 w-3" /> {s.score} · {s.verdict}
     </button>
   );
@@ -30,7 +30,7 @@ export function ScoreView({ s }: { s: ScoreResult }) {
     <div className="space-y-4 text-sm">
       <div className="flex items-center gap-4">
         <svg width="84" height="84" viewBox="0 0 84 84" role="img" aria-label={`Score ${s.score} of 100`}>
-          <circle cx="42" cy="42" r={R} fill="none" stroke="#e2e8f0" strokeWidth="8" />
+          <circle cx="42" cy="42" r={R} fill="none" stroke="var(--color-slate-200)" strokeWidth="8" />
           <circle cx="42" cy="42" r={R} fill="none" stroke="currentColor" strokeWidth="8" strokeLinecap="round" className={t.ring}
             strokeDasharray={`${(C * s.score) / 100} ${C}`} transform="rotate(-90 42 42)" />
           <text x="42" y="48" textAnchor="middle" className="fill-slate-900 text-[20px] font-bold">{s.score}</text>

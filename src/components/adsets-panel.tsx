@@ -18,7 +18,7 @@ export function AdSetsPanel({ account, value, onChange, ctx = {} }: { account: s
   const filtered = useMemo(() => adsets.filter((a) => `${a.name} ${a.campaign?.name} ${a.id}`.toLowerCase().includes(q.toLowerCase())), [adsets, q]);
   const byCampaign = useMemo(() => {
     const m = new Map<string, any[]>();
-    for (const a of filtered) m.set(a.campaign?.name || "—", [...(m.get(a.campaign?.name || "—") || []), a]);
+    for (const a of filtered) m.set(a.campaign?.name || "Not set", [...(m.get(a.campaign?.name || "Not set") || []), a]);
     return [...m.entries()];
   }, [filtered]);
   const selected = new Set(value.map((v) => v.id));
@@ -27,19 +27,19 @@ export function AdSetsPanel({ account, value, onChange, ctx = {} }: { account: s
   return (
     <Card
       icon={<Target className="h-4 w-4" />}
-      title={<span>Ad sets <span className="ml-1 text-slate-400">{value.length} selected</span></span>}
-      actions={<Button size="sm" variant="ghost" onClick={reload} title="Refresh"><RefreshCw className="h-3.5 w-3.5" /></Button>}
+      title={<span>Ad sets <span className="ml-2 text-sm font-normal text-slate-500">{value.length} selected</span></span>}
+      actions={<Button size="sm" variant="ghost" onClick={reload} disabled={!account || loading} title="Refresh ad sets"><RefreshCw className="h-3.5 w-3.5" /></Button>}
     >
       {!account ? <p className="text-sm text-slate-500">Choose a client or ad account first.</p> : (
         <>
           <div className="mb-3 flex flex-wrap gap-2">
-            <Button size="sm" variant="primary" onClick={() => setCreate(true)}><Plus className="h-3.5 w-3.5" /> New campaign / ad set</Button>
+            <Button size="sm" onClick={() => setCreate(true)}><Plus className="h-3.5 w-3.5" /> New campaign / ad set</Button>
             <Button size="sm" onClick={() => setDupAdset(true)}><Copy className="h-3.5 w-3.5" /> Duplicate ad set</Button>
             <Button size="sm" onClick={() => setDupCampaign(true)}><Copy className="h-3.5 w-3.5" /> Duplicate campaign</Button>
           </div>
           <div className="relative mb-2">
             <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
-            <Input className="pl-9" placeholder="Search ad sets or campaigns" value={q} onChange={(e) => setQ(e.target.value)} />
+            <Input aria-label="Search ad sets or campaigns" className="pl-9" placeholder="Search ad sets or campaigns" value={q} onChange={(e) => setQ(e.target.value)} />
           </div>
           {value.length > 0 && (
             <div className="mb-2 flex flex-wrap gap-1.5">
@@ -53,7 +53,7 @@ export function AdSetsPanel({ account, value, onChange, ctx = {} }: { account: s
             <div className="scroll-thin max-h-64 overflow-y-auto rounded-xl ring-1 ring-slate-200/80">
               {byCampaign.map(([camp, list]) => (
                 <div key={camp}>
-                  <p className="sticky top-0 bg-slate-50/95 px-3 py-1.5 text-[10.5px] font-semibold uppercase tracking-wide text-slate-500 backdrop-blur">{camp}</p>
+                  <p className="sticky top-0 bg-slate-50 px-3 py-1.5 text-xs font-semibold uppercase tracking-wide text-slate-500">{camp}</p>
                   {list.map((a) => (
                     <label key={a.id} className={cx("flex cursor-pointer items-center gap-2 px-3 py-2 text-sm hover:bg-slate-50", selected.has(a.id) && "bg-brand-50/60")}>
                       <input type="checkbox" checked={selected.has(a.id)} onChange={() => toggle(a)} className="accent-brand-600" />
@@ -92,12 +92,12 @@ function DuplicateAdSet({ open, onClose, adsets, onDone }: { open: boolean; onCl
       } catch (e: any) { setErr(e.message); } finally { setBusy(false); }
     }}>Duplicate</Button></>}>
       <p className="mb-4 text-sm text-slate-500">Copies targeting, budget and placements without the ads. The copy is created paused, and your new creatives will go into it.</p>
-      <Label>Source ad set</Label>
-      <Select value={src} onChange={(e) => { setSrc(e.target.value); const a = adsets.find((x) => x.id === e.target.value); if (a) setName(`${a.name}_v2`); }}>
+      <Label htmlFor="components-source-ad-set">Source ad set</Label>
+      <Select id="components-source-ad-set" value={src} onChange={(e) => { setSrc(e.target.value); const a = adsets.find((x) => x.id === e.target.value); if (a) setName(`${a.name}_v2`); }}>
         <option value="">Choose…</option>
         {adsets.map((a) => <option key={a.id} value={a.id}>{a.campaign?.name} › {a.name}</option>)}
       </Select>
-      <div className="mt-3"><Label>New ad set name</Label><Input value={name} onChange={(e) => setName(e.target.value)} /></div>
+      <div className="mt-3"><Label htmlFor="components-new-ad-set-name">New ad set name</Label><Input id="components-new-ad-set-name" value={name} onChange={(e) => setName(e.target.value)} /></div>
       <div className="mt-3"><ErrorBox>{err}</ErrorBox></div>
     </Modal>
   );
@@ -118,17 +118,17 @@ function DuplicateCampaign({ open, onClose, account, adsets, onDone }: { open: b
       try {
         const list = children.filter((a) => picked.has(a.id)).map((a) => ({ id: a.id, name: a.name }));
         const r = await api("/api/meta/duplicate", { method: "POST", body: { type: "campaign", id: src, name, adsets: list } });
-        toast(`Campaign duplicated with ${r.adsets.length} ad set(s), all paused`);
+        toast(`Campaign duplicated with ${r.adsets.length} paused ${r.adsets.length === 1 ? "ad set" : "ad sets"}`);
         onDone(r.adsets.map((a: any) => ({ ...a, campaignName: name }))); onClose();
       } catch (e: any) { setErr(e.message); } finally { setBusy(false); }
     }}>Duplicate</Button></>}>
       <p className="mb-4 text-sm text-slate-500">Copies the campaign (objective, budget settings) and the ad sets you tick, without ads. Everything is created paused.</p>
-      <Label>Source campaign</Label>
-      <Select value={src} onChange={(e) => { setSrc(e.target.value); const c = data?.data.find((x) => x.id === e.target.value); if (c) setName(`${c.name}_copy`); setPicked(new Set(adsets.filter((a) => a.campaign?.id === e.target.value).map((a) => a.id))); }}>
+      <Label htmlFor="components-source-campaign">Source campaign</Label>
+      <Select id="components-source-campaign" value={src} onChange={(e) => { setSrc(e.target.value); const c = data?.data.find((x) => x.id === e.target.value); if (c) setName(`${c.name}_copy`); setPicked(new Set(adsets.filter((a) => a.campaign?.id === e.target.value).map((a) => a.id))); }}>
         <option value="">Choose…</option>
         {(data?.data || []).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
       </Select>
-      <div className="mt-3"><Label>New campaign name</Label><Input value={name} onChange={(e) => setName(e.target.value)} /></div>
+      <div className="mt-3"><Label htmlFor="components-new-campaign-name">New campaign name</Label><Input id="components-new-campaign-name" value={name} onChange={(e) => setName(e.target.value)} /></div>
       {children.length > 0 && (
         <div className="mt-3">
           <Label>Ad sets to copy</Label>
@@ -207,20 +207,20 @@ function CreateAdSet({ open, onClose, account, ctx, onDone }: { open: boolean; o
         <section className="mb-5 space-y-3">
           <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">Campaign</p>
           <div className="grid gap-3 sm:grid-cols-2">
-            <div><Label>Campaign name</Label><Input value={camp.name} onChange={(e) => setCamp({ ...camp, name: e.target.value })} /></div>
-            <div><Label>Objective</Label>
-              <Select value={camp.objective} onChange={(e) => setCamp({ ...camp, objective: e.target.value })}>{OBJECTIVES.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}</Select></div>
+            <div><Label htmlFor="components-campaign-name">Campaign name</Label><Input id="components-campaign-name" value={camp.name} onChange={(e) => setCamp({ ...camp, name: e.target.value })} /></div>
+            <div><Label htmlFor="components-objective">Objective</Label>
+              <Select id="components-objective" value={camp.objective} onChange={(e) => setCamp({ ...camp, objective: e.target.value })}>{OBJECTIVES.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}</Select></div>
             <div><Label>Budget</Label>
               <Segmented value={camp.cbo ? "cbo" : "abo"} onChange={(v) => setCamp({ ...camp, cbo: v === "cbo" })} options={[{ value: "abo", label: "Per ad set (ABO)" }, { value: "cbo", label: "Campaign budget (CBO)" }]} /></div>
-            {camp.cbo && <div><Label>Daily campaign budget ({cur})</Label><Input inputMode="decimal" placeholder="50" value={camp.dailyBudget} onChange={(e) => setCamp({ ...camp, dailyBudget: e.target.value })} /></div>}
-            <div><Label>Special ad category</Label>
-              <Select value={camp.specialCategory} onChange={(e) => setCamp({ ...camp, specialCategory: e.target.value })}>{SPECIAL_CATEGORIES.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}</Select></div>
+            {camp.cbo && <div><Label htmlFor="components-daily-campaign-budget-cur">Daily campaign budget ({cur})</Label><Input id="components-daily-campaign-budget-cur" inputMode="decimal" placeholder="50" value={camp.dailyBudget} onChange={(e) => setCamp({ ...camp, dailyBudget: e.target.value })} /></div>}
+            <div><Label htmlFor="components-special-ad-category">Special ad category</Label>
+              <Select id="components-special-ad-category" value={camp.specialCategory} onChange={(e) => setCamp({ ...camp, specialCategory: e.target.value })}>{SPECIAL_CATEGORIES.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}</Select></div>
           </div>
         </section>
       ) : (
         <section className="mb-5">
-          <Label>Campaign</Label>
-          <Select value={campId} onChange={(e) => setCampId(e.target.value)}>
+          <Label htmlFor="components-campaign">Campaign</Label>
+          <Select id="components-campaign" value={campId} onChange={(e) => setCampId(e.target.value)}>
             <option value="">Choose…</option>
             {(campaigns.data?.data || []).map((c) => <option key={c.id} value={c.id}>{c.name}{c.daily_budget || c.lifetime_budget ? " · CBO" : ""}</option>)}
           </Select>
@@ -231,26 +231,26 @@ function CreateAdSet({ open, onClose, account, ctx, onDone }: { open: boolean; o
       <section className="space-y-3 border-t border-slate-100 pt-4">
         <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">Ad set</p>
         <div className="grid gap-3 sm:grid-cols-2">
-          <div><Label>Ad set name</Label><Input value={as.name} onChange={(e) => setAs({ ...as, name: e.target.value })} /></div>
-          {!cbo && <div><Label>Daily budget ({cur})</Label><Input inputMode="decimal" placeholder="20" value={as.dailyBudget} onChange={(e) => setAs({ ...as, dailyBudget: e.target.value })} /></div>}
+          <div><Label htmlFor="components-ad-set-name">Ad set name</Label><Input id="components-ad-set-name" value={as.name} onChange={(e) => setAs({ ...as, name: e.target.value })} /></div>
+          {!cbo && <div><Label htmlFor="components-daily-budget-cur">Daily budget ({cur})</Label><Input id="components-daily-budget-cur" inputMode="decimal" placeholder="20" value={as.dailyBudget} onChange={(e) => setAs({ ...as, dailyBudget: e.target.value })} /></div>}
           {needsPixel && <>
-            <div><Label>Pixel</Label>
-              <Select value={pixelId} onChange={(e) => setAs({ ...as, pixelId: e.target.value })}>
+            <div><Label htmlFor="components-pixel">Pixel</Label>
+              <Select id="components-pixel" value={pixelId} onChange={(e) => setAs({ ...as, pixelId: e.target.value })}>
                 <option value="">Choose…</option>
                 {pixelList.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
               </Select></div>
-            <div><Label>Conversion event</Label>
-              <Select value={as.event} onChange={(e) => setAs({ ...as, event: e.target.value })}>{CONVERSION_EVENTS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}</Select></div>
+            <div><Label htmlFor="components-conversion-event">Conversion event</Label>
+              <Select id="components-conversion-event" value={as.event} onChange={(e) => setAs({ ...as, event: e.target.value })}>{CONVERSION_EVENTS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}</Select></div>
           </>}
           <div className="sm:col-span-2"><Label hint="countries, provinces, cities, postcodes">Locations</Label><LocationPicker value={as.locations} onChange={(locations) => setAs({ ...as, locations })} /></div>
           <div><Label>Gender</Label><Segmented value={as.gender} onChange={(v) => setAs({ ...as, gender: v })} options={[{ value: "all", label: "All" }, { value: "women", label: "Women" }, { value: "men", label: "Men" }]} /></div>
           <div><Label>Age</Label>
             <div className="flex items-center gap-2">
-              <Input type="number" min={18} max={65} value={as.ageMin} onChange={(e) => setAs({ ...as, ageMin: Number(e.target.value) })} />
-              <span className="text-slate-400">–</span>
-              <Input type="number" min={18} max={65} disabled={as.advantageAudience} value={as.advantageAudience ? 65 : as.ageMax} onChange={(e) => setAs({ ...as, ageMax: Number(e.target.value) })} />
+              <Input aria-label="Minimum age" type="number" min={18} max={65} value={as.ageMin} onChange={(e) => setAs({ ...as, ageMin: Number(e.target.value) })} />
+              <span className="shrink-0 text-sm text-slate-500">to</span>
+              <Input aria-label="Maximum age" type="number" min={18} max={65} disabled={as.advantageAudience} value={as.advantageAudience ? 65 : as.ageMax} onChange={(e) => setAs({ ...as, ageMax: Number(e.target.value) })} />
             </div></div>
-          <div><Label hint="empty = start now">Start</Label><Input type="datetime-local" value={as.startTime} onChange={(e) => setAs({ ...as, startTime: e.target.value })} /></div>
+          <div><Label htmlFor="components-start" hint="empty = start now">Start</Label><Input id="components-start" type="datetime-local" value={as.startTime} onChange={(e) => setAs({ ...as, startTime: e.target.value })} /></div>
         </div>
         <Toggle checked={as.advantageAudience} onChange={(v) => setAs({ ...as, advantageAudience: v })} label="Advantage+ audience (Meta may go beyond your age and gender settings)" />
         <Toggle checked={as.active} onChange={(v) => setAs({ ...as, active: v })} label="Ad set active (otherwise paused; the campaign is always created paused)" />
@@ -276,10 +276,10 @@ function LocationPicker({ value, onChange }: { value: GeoLocation[]; onChange: (
         <div className="flex flex-wrap gap-1.5">
           {value.map((l) => (
             <span key={l.type + l.key} className="inline-flex items-center gap-1.5 rounded-lg bg-brand-50 px-2 py-1 text-xs text-brand-800 ring-1 ring-brand-100">
-              <span className="text-[10px] uppercase text-brand-500">{TYPE[l.type] || l.type}</span>
+              <span className="text-xs uppercase text-brand-500">{TYPE[l.type] || l.type}</span>
               {l.name}{l.type !== "country" && l.country ? `, ${l.country}` : ""}
               {l.type === "city" && (
-                <select className="rounded bg-white px-1 text-[11px] ring-1 ring-brand-100" value={l.radius || 0} onChange={(e) => onChange(value.map((v) => (v === l ? { ...v, radius: Number(e.target.value) || undefined } : v)))}>
+                <select aria-label="Location radius" className="rounded bg-surface px-1 text-xs ring-1 ring-brand-100" value={l.radius || 0} onChange={(e) => onChange(value.map((v) => (v === l ? { ...v, radius: Number(e.target.value) || undefined } : v)))}>
                   {[0, 10, 17, 25, 40, 50, 80].map((r) => <option key={r} value={r}>{r ? `+${r} km` : "city only"}</option>)}
                 </select>
               )}
@@ -289,16 +289,16 @@ function LocationPicker({ value, onChange }: { value: GeoLocation[]; onChange: (
         </div>
       )}
       <div className="relative">
-        <Input placeholder="Search a country, province or city, e.g. Noord-Holland, Amsterdam" value={q} onChange={(e) => setQ(e.target.value)} />
+        <Input aria-label="Search locations" placeholder="Search a country, province or city, e.g. Noord-Holland, Amsterdam" value={q} onChange={(e) => setQ(e.target.value)} />
         {debounced.length >= 2 && (
-          <div className="absolute z-20 mt-1 max-h-64 w-full overflow-auto rounded-xl bg-white p-1 shadow-lg ring-1 ring-slate-200">
+          <div className="absolute z-20 mt-1 max-h-64 w-full overflow-auto rounded-xl bg-surface p-1 shadow-lg ring-1 ring-slate-200">
             {res.loading && <p className="p-2 text-xs text-slate-400">Searching…</p>}
             {res.error && <p className="p-2 text-xs text-red-600">{res.error}</p>}
             {!res.loading && !res.error && !res.data?.data.length && <p className="p-2 text-xs text-slate-400">No locations found</p>}
             {res.data?.data.map((l) => (
               <button key={l.type + l.key} type="button" onClick={() => add(l)} className="flex w-full items-center justify-between rounded-lg px-2 py-1.5 text-left text-sm hover:bg-slate-50">
                 <span>{l.name}<span className="text-slate-400">{[l.type !== "region" ? l.region : "", l.type !== "country" ? l.country : ""].filter(Boolean).map((x) => `, ${x}`).join("")}</span></span>
-                <span className="text-[10px] uppercase text-slate-400">{TYPE[l.type] || l.type}</span>
+                <span className="text-xs uppercase text-slate-400">{TYPE[l.type] || l.type}</span>
               </button>
             ))}
           </div>

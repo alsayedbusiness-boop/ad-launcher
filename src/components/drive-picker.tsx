@@ -69,28 +69,28 @@ export function DrivePicker({
           <span className="mr-auto text-sm text-slate-500">{sel.size} selected</span>
           <Button onClick={onClose}>Cancel</Button>
           <Button variant="primary" disabled={!sel.size} onClick={() => { onPick([...sel.values()], cur?.id !== "root" && cur?.id !== "shared" ? cur : undefined); onClose(); }}>
-            Add {sel.size || ""} {single ? "file" : "creatives"}
+            Add {sel.size || ""} {single ? "file" : sel.size === 1 ? "creative" : "creatives"}
           </Button>
         </>
       }
     >
-      <div className="flex gap-4">
-        <div className="w-44 shrink-0 space-y-1 text-sm">
+      <div className="flex flex-col gap-4 md:flex-row">
+        <div className="grid grid-cols-2 gap-1 md:block md:w-44 md:shrink-0 md:space-y-1 text-sm">
           <button onClick={() => open_({ id: "root", name: "My Drive" }, true)} className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left hover:bg-slate-100"><HardDrive className="h-4 w-4" /> My Drive</button>
           <button onClick={() => open_({ id: "shared", name: "Shared with me" }, true)} className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left hover:bg-slate-100"><Users className="h-4 w-4" /> Shared with me</button>
           {startFolder?.id && (
             <button onClick={() => { setTrail([{ id: "root", name: "My Drive" }, startFolder]); load(startFolder.id); }} className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left hover:bg-slate-100"><Folder className="h-4 w-4 text-brand-600" /> <span className="truncate">{startFolder.name}</span></button>
           )}
-          {drives.length > 0 && <p className="px-2 pt-3 text-[11px] font-semibold uppercase text-slate-400">Shared drives</p>}
+          {drives.length > 0 && <p className="px-2 pt-3 text-xs font-semibold uppercase text-slate-400">Shared drives</p>}
           {drives.map((d) => (
             <button key={d.id} onClick={() => open_(d, true)} className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left hover:bg-slate-100"><Users className="h-4 w-4" /> <span className="truncate">{d.name}</span></button>
           ))}
         </div>
         <div className="min-w-0 flex-1">
-          <div className="mb-3 flex gap-2">
-            <div className="relative flex-1">
+          <div className="mb-3 flex flex-wrap gap-2">
+            <div className="relative flex-1 basis-44">
               <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
-              <Input className="pl-9" placeholder="Search all of Drive by file name…" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === "Enter" && search()} />
+              <Input aria-label="Search Drive" className="pl-9" placeholder="Search all of Drive by file name…" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === "Enter" && search()} />
             </div>
             <Button onClick={search}>Search</Button>
             {!single && media.length > 0 && (
@@ -112,11 +112,11 @@ export function DrivePicker({
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
               {visible.map((f) =>
                 isFolder(f) ? (
-                  <button key={f.id} onDoubleClick={() => open_(f)} onClick={() => open_(f)} className="flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-3 text-left text-sm hover:border-brand-500">
+                  <button key={f.id} onClick={() => open_(f)} className="flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-3 text-left text-sm hover:border-brand-500">
                     <Folder className="h-5 w-5 shrink-0 text-brand-600" /> <span className="truncate">{f.name}</span>
                   </button>
                 ) : (
-                  <button key={f.id} onClick={() => toggle(f)} className={cx("group relative overflow-hidden rounded-lg border-2 bg-slate-100 text-left", sel.has(f.id) ? "border-brand-600" : "border-transparent hover:border-slate-300")}>
+                  <button key={f.id} aria-pressed={sel.has(f.id)} onClick={() => toggle(f)} className={cx("group relative overflow-hidden rounded-lg border-2 bg-slate-100 text-left", sel.has(f.id) ? "border-brand-600" : "border-transparent hover:border-slate-300")}>
                     <div className="flex aspect-square items-center justify-center bg-slate-200">
                       {/* eslint-disable-next-line @next/next/no-img-element */}
                       <img src={`/api/drive/thumb/${f.id}`} alt="" loading="lazy" className="h-full w-full object-contain" />
@@ -125,7 +125,7 @@ export function DrivePicker({
                       {f.mimeType.startsWith("video") ? <Video className="h-3.5 w-3.5 shrink-0 text-slate-500" /> : <ImageIcon className="h-3.5 w-3.5 shrink-0 text-slate-500" />}
                       <span className="truncate">{f.name}</span>
                     </div>
-                    {sel.has(f.id) && <div className="absolute right-1.5 top-1.5 rounded-full bg-brand-600 p-0.5 text-white"><Check className="h-3.5 w-3.5" /></div>}
+                    {sel.has(f.id) && <div className="absolute right-1.5 top-1.5 rounded-full bg-action p-0.5 text-white"><Check className="h-3.5 w-3.5" /></div>}
                   </button>
                 ),
               )}
